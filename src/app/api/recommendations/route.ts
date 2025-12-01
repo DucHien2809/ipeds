@@ -198,66 +198,75 @@ function gpaBandToScore(band: string): number | null {
   }
 }
 
+
 function scoreAcademic(inst: InstitutionFeatures, academic: AcademicProfile): number {
   const { satRW, satMath, gpaBand } = academic;
   const {
-    sat_rw_25th,
-    sat_rw_75th,
-    sat_math_25th,
-    sat_math_75th,
+    sat_rw_25th: rw25,
+    sat_rw_75th: rw75,
+    sat_math_25th: m25,
+    sat_math_75th: m75,
   } = inst;
 
-  // --------- SAT-based part (0–1) ----------
+  const gpaScore = gpaBandToScore(gpaBand); // 0.6–0.9 or null
+
+  // --- Helper: percentile position ---
+  function satSectionScore(
+    score: number | null,
+    p25: number | null,
+    p75: number | null,
+  ): number | null {
+    if (score == null || p25 == null || p75 == null) return null;
+
+    let v: number;
+
+    // Above 75% → great fit
+    if (score >= p75) {
+      // max out at 1.0 no matter how far above
+      const extra = (score - p75) / 50; // 0–1 when 50 points above
+      v = 0.95 + 0.05 * clamp(extra, 0, 1); // 0.95–1.0
+    } else {
+      const mid = (p25 + p75) / 2;
+
+      if (score >= mid) {
+        const t = (score - mid) / (p75 - mid);
+        v = 0.85 + 0.10 * t; // 0.85 → 0.95
+      } else if (score >= p25) {
+        const t = (score - p25) / (mid - p25);
+        v = 0.70 + 0.15 * t; // 0.70 → 0.85
+      } else {
+        const t = Math.max((score - (p25 - 150)) / 150, 0);
+        v = 0.30 + 0.40 * t; // 0.30 → 0.70
+      }
+    }
+
+    return clamp(v, 0, 1);
+  }
+
+  // Compute section scores
+  const rRW = satSectionScore(satRW, rw25, rw75);
+  const rM  = satSectionScore(satMath, m25, m75);
+
+  // Combine SAT sections — if both exist, average; else use one
   let rSAT: number | null = null;
-
-  const midRW =
-    sat_rw_25th != null && sat_rw_75th != null
-      ? (sat_rw_25th + sat_rw_75th) / 2
-      : null;
-  const midM =
-    sat_math_25th != null && sat_math_75th != null
-      ? (sat_math_25th + sat_math_75th) / 2
-      : null;
-
-  let rRW: number | null = null;
-  let rM: number | null = null;
-
-  if (satRW != null && midRW != null) {
-    rRW = 1 - Math.abs(satRW - midRW) / 400;
-    rRW = clamp(rRW, 0, 1);
-  }
-
-  if (satMath != null && midM != null) {
-    rM = 1 - Math.abs(satMath - midM) / 400;
-    rM = clamp(rM, 0, 1);
-  }
-
   if (rRW != null && rM != null) rSAT = (rRW + rM) / 2;
-  else if (rRW != null) rSAT = rRW;
-  else if (rM != null) rSAT = rM;
+  else rSAT = rRW ?? rM;
 
-  // --------- GPA-based part (0–1) ----------
-  const gpaScore = gpaBandToScore(gpaBand);
-
-  // If we literally have neither SAT nor GPA, just neutral
-  if (rSAT == null && gpaScore == null) {
-    return 60;
-  }
-
-  let combined: number;
-
-  // If we have both SAT and GPA → blend them
+  // Combine SAT + GPA logic
   if (rSAT != null && gpaScore != null) {
-    // Slightly more weight on SAT, but GPA still meaningful
-    combined = 0.6 * rSAT + 0.4 * gpaScore;
-  } else {
-    // Only one of them present
-    combined = (rSAT ?? gpaScore!) as number;
+    const combined = clamp(0.65 * rSAT + 0.35 * gpaScore, 0, 1);
+    return Math.round(100 * combined);
+  }
+  if (rSAT != null) {
+    return Math.round(100 * clamp(rSAT, 0, 1));
+  }
+  if (gpaScore != null) {
+    return Math.round(100 * clamp(gpaScore, 0, 1));
   }
 
-  return 100 * clamp(combined, 0, 1);
+  // fallback
+  return 50;
 }
-
 
 function scoreFinancial(
   inst: InstitutionFeatures,
@@ -268,31 +277,34 @@ function scoreFinancial(
   const { budgetPerYear, maxTuition } = financial;
 
   if (tuition_fee == null || tuition_fee <= 0 || budgetPerYear <= 0) {
-    return 60;
+    return 60; // neutral if we have no data
   }
 
-  // Hard filter: over max tuition if specified
+  // HARD-ish RULES: based purely on sticker price
   if (maxTuition != null && tuition_fee > maxTuition) {
-    return 5;
+    return 0; // completely over stated max
+  }
+  if (tuition_fee > 2 * budgetPerYear) {
+    return 5; // way beyond budget → basically impossible
   }
 
+  // BASE SCORE from sticker price vs budget
   let base: number;
-
   if (tuition_fee <= budgetPerYear) {
-    // 80 when at budget, approaches 100 only when far below budget
-    const ratio = clamp(tuition_fee / budgetPerYear, 0, 1); // (0,1]
-    base = 80 + 20 * (1 - ratio); // 80–100
+    const ratio = clamp(tuition_fee / budgetPerYear, 0, 1);
+    base = 80 + 20 * (1 - ratio); // 80–100 if at/under budget
   } else {
-    const alpha = 1.0;
     const ratio = (tuition_fee - budgetPerYear) / budgetPerYear;
-    const r = Math.exp(-alpha * ratio);
-    base = 100 * clamp(r, 0, 1);
+    const r = Math.exp(-ratio); // quickly decays
+    base = 100 * clamp(r, 0, 1); // above budget → 0–80
   }
 
+  // SMALL adjustment for aid generosity, but never huge
+  const generosity = computeAidGenerosity(inst); // 0–1
   const aidImportance = clamp(personal.aidImportance / 10, 0, 1);
-  const generosity = computeAidGenerosity(inst);
 
-  const factor = 1 + (generosity - 0.5) * 0.4 * aidImportance;
+  // at most ±10% change, even if they care a lot about aid
+  const factor = 1 + (generosity - 0.5) * 0.2 * aidImportance;
   const adjusted = base * factor;
 
   return clamp(adjusted, 0, 100);
@@ -404,9 +416,8 @@ function computeWeights(personal: PersonalPreferences) {
   const I_div = clamp(personal.diversityImportance / 10, 0, 1);
   const I_aid = clamp(personal.aidImportance / 10, 0, 1);
 
-  // --- Base weights (your priority order)
-  let w_acad = 0.50;     // Biggest weight
-  let w_fin = 0.20;      // Second biggest weight
+  let w_acad = 0.40;
+  let w_fin = 0.30;
   let w_grad = 0.10;
   let w_campus = 0.10;
   let w_research = 0.10;
@@ -768,61 +779,68 @@ export async function POST(req: NextRequest) {
 
   const weights = computeWeights(payload.personal);
 
-  const recommendations: UniversityRecommendation[] = institutions.map(
-    (inst) => {
-      const academicFit = scoreAcademic(inst, payload.academic);
-      const financialFit = scoreFinancial(inst, payload.financial, payload.personal);
-      const gradSuccess = scoreGraduation(inst);
-      const campusMatch = scoreCampus(inst, payload.personal, payload.financial);
-      const researchMatch = scoreResearch(inst, payload.academic);
+  const rawRecs = institutions.map((inst) => {
+    const academicFit = scoreAcademic(inst, payload.academic);
+    const financialFit = scoreFinancial(inst, payload.financial, payload.personal);
 
-      const fitScore =
-        weights.acad * academicFit +
-        weights.fin * financialFit +
-        weights.grad * gradSuccess +
-        weights.campus * campusMatch +
-        weights.research * researchMatch;
+    // Filter out financially impossible schools
+    if (roundTo(financialFit, 1) < 10) return null;
+    const gradSuccess = scoreGraduation(inst);
+    const campusMatch = scoreCampus(inst, payload.personal, payload.financial);
+    const researchMatch = scoreResearch(inst, payload.academic);
 
-      const breakdown: FitBreakdown = {
-        academicFit: roundTo(academicFit, 1),
-        financialFit: roundTo(financialFit, 1),
-        gradSuccess: roundTo(gradSuccess, 1),
-        campusMatch: roundTo(campusMatch, 1),
-        researchMatch: roundTo(researchMatch, 1),
-      };
+    const fitScore =
+      weights.acad * academicFit +
+      weights.fin * financialFit +
+      weights.grad * gradSuccess +
+      weights.campus * campusMatch +
+      weights.research * researchMatch;
 
-      const { safetyBand, tags, explanation } = buildTagsAndExplanation(
-        inst,
-        breakdown,
-        fitScore,
-        payload.academic,
-        payload.financial,
-        payload.personal,
-      );
+    const breakdown: FitBreakdown = {
+      academicFit: roundTo(academicFit, 1),
+      financialFit: roundTo(financialFit, 1),
+      gradSuccess: roundTo(gradSuccess, 1),
+      campusMatch: roundTo(campusMatch, 1),
+      researchMatch: roundTo(researchMatch, 1),
+    };
 
-      const majorsHighlighted =
-        inst.top_concepts && inst.top_concepts.length
-          ? inst.top_concepts.slice(0, 3)
-          : payload.academic.intendedMajor
-          ? [payload.academic.intendedMajor]
-          : [];
+    const { safetyBand, tags, explanation } = buildTagsAndExplanation(
+      inst,
+      breakdown,
+      fitScore,
+      payload.academic,
+      payload.financial,
+      payload.personal,
+    );
 
-      return {
-        unitid: inst.unitid,
-        name: inst.name,
-        country: inst.country || inst.state || "Unknown",
-        type: normalizeControl(inst.control),
-        estimatedCost: inst.tuition_fee ?? 0,
-        majorsHighlighted,
-        fitScore: roundTo(fitScore, 1),
-        safetyBand,
-        tags,
-        breakdown,
-        explanation,
-        institutionPath: `/institution/${inst.unitid}`,
-      };
-    },
+    const majorsHighlighted =
+      inst.top_concepts && inst.top_concepts.length
+        ? inst.top_concepts.slice(0, 3)
+        : payload.academic.intendedMajor
+        ? [payload.academic.intendedMajor]
+        : [];
+
+    return {
+      unitid: inst.unitid,
+      name: inst.name,
+      country: inst.country || inst.state || "Unknown",
+      type: normalizeControl(inst.control),
+      estimatedCost: inst.tuition_fee ?? 0,
+      majorsHighlighted,
+      fitScore: roundTo(fitScore, 1),
+      safetyBand,
+      tags,
+      breakdown,
+      explanation,
+      institutionPath: `/institution/${inst.unitid}`,
+    } satisfies UniversityRecommendation;
+  });
+
+  // Now filter nulls with a type guard
+  const recommendations = rawRecs.filter(
+    (r): r is UniversityRecommendation => r !== null
   );
+
 
   // sort by fitScore descending
   recommendations.sort((a, b) => b.fitScore - a.fitScore);

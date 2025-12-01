@@ -125,7 +125,7 @@ export default function DataVisualizationPage() {
                       <span className="text-gray-400">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-2 text-center">{r.locale}</td>
+                  <td className="px-4 py-2 text-center max-w-[220px] truncate">{r.locale}</td>
                   <td className="px-4 py-2 text-center">{r.control}</td>
                   <td className="px-4 py-2 text-center">
                     <Link
