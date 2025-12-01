@@ -1,0 +1,17 @@
+# Original template pages you don't use
+src/app/(admin)/(others-pages)/(dashboard)/comparing/**
+src/app/(admin)/(others-pages)/(dashboard)/institution/**
+src/app/(admin)/(others-pages)/(dashboard)/recommendation/**
+
+# Original admin landing page
+src/app/(admin)/page.tsx
+
+# Original API helpers from template
+src/app/api/_csv.ts
+src/app/api/_ncesLookup.ts
+src/app/api/recommendations/route.ts
+
+# Extra template UI components
+src/components/charts/**
+src/components/header/**
+src/layout/AppSidebar.tsx
