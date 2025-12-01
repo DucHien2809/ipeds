@@ -10,6 +10,7 @@ export type NcesLookupRow = {
   adurl: string;
   level: string;
   control: string;
+  locale: string;
 };
 
 type NcesStore = {
@@ -60,6 +61,29 @@ export function decodeControl(v?: string | number): string {
   return map[String(v).trim()] ?? "";
 }
 
+export function decodeLocale(v?: string | number): string {
+  if (v == null) return "";
+
+  const map: Record<number, string> = {
+    11: "City – Large",
+    12: "City – Midsize",
+    13: "City – Small",
+    21: "Suburb",
+    22: "Suburb",
+    23: "Suburb",
+    31: "Town",
+    32: "Town",
+    33: "Town",
+    41: "Rural",
+    42: "Rural",
+    43: "Rural",
+  };
+
+
+  return map[Number(String(v).trim())] ?? "";
+}
+
+
 export async function loadNcesLookup(): Promise<NcesStore> {
   if (NCES_CACHE) return NCES_CACHE;
 
@@ -97,6 +121,7 @@ export async function loadNcesLookup(): Promise<NcesStore> {
         adurl: (r.ADMINURL ?? r.adurl ?? "").toString().trim(),
         level: decodeIclevel(r.ICLEVEL ?? r.level),
         control: decodeControl(r.CONTROL ?? r.control),
+        locale: decodeLocale(r.LOCALE ?? r.locale),
       });
     }
 

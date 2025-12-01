@@ -60,10 +60,10 @@ export default function ApexChart({
     if (
       yearOptions &&
       yearOptions.length > 0 &&
-      dataByYear &&
-      dataByYear[String(yearOptions[0])]
+      dataByYear
     ) {
-      return String(yearOptions[0]);
+      const last = String(yearOptions[yearOptions.length - 1]);
+      if (dataByYear[last]) return last;
     }
     return null;
   });

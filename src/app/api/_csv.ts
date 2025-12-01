@@ -3,10 +3,59 @@ import { readFile } from "fs/promises";
 import path from "path";
 import Papa from "papaparse";
 import { lookupNcesByInstName } from "./_ncesLookup";
-import { utimes } from "fs";
-import { error } from "console";
-import { requestToBodyStream } from "next/dist/server/body-streams";
-import { reportWebVitals } from "next/dist/build/templates/pages";
+
+type InstitutionIndexRow = {
+  unitid: number;
+  name: string;
+  city: string;
+  state: string;
+  adurl: string;
+  level: string;
+  control: string;
+  locale: string;
+};
+
+let INDEX_JSON_CACHE: Promise<InstitutionIndexRow[]> | null = null;
+let FEATURES_JSON_CACHE: Promise<InstitutionFeatures[]> | null = null;
+
+async function loadIndexJson(): Promise<InstitutionIndexRow[]> {
+  if (INDEX_JSON_CACHE) return INDEX_JSON_CACHE;
+
+  INDEX_JSON_CACHE = (async () => {
+    const file = path.join(process.cwd(), "data", "institution_index.json");
+    const raw = await readFile(file, "utf8");
+    const parsed = JSON.parse(raw) as InstitutionIndexRow[];
+    return parsed;
+  })();
+
+  return INDEX_JSON_CACHE;
+}
+
+async function loadFeaturesJson(): Promise<InstitutionFeatures[]> {
+  if (FEATURES_JSON_CACHE) return FEATURES_JSON_CACHE;
+
+  FEATURES_JSON_CACHE = (async () => {
+    const file = path.join(process.cwd(), "data", "institution_features_2.json");
+    const raw = await readFile(file, "utf8");
+    const parsed = JSON.parse(raw) as any[];
+
+    const normalized: InstitutionFeatures[] = parsed.map((row) => ({
+      ...row,
+      sat_rw_25th:
+        row.sat_rw_25th ?? row["25th_pct_sat_rw"] ?? null,
+      sat_rw_75th:
+        row.sat_rw_75th ?? row["75th_pct_sat_rw"] ?? null,
+      sat_math_25th:
+        row.sat_math_25th ?? row["25th_pct_sat_math"] ?? null,
+      sat_math_75th:
+        row.sat_math_75th ?? row["75th_pct_sat_math"] ?? null,
+    }));
+
+    return normalized;
+  })();
+
+  return FEATURES_JSON_CACHE;
+}
 
 
 export type CsvRow = Record<string, string | number | null | undefined>; // is a string, with these types
@@ -33,6 +82,7 @@ export type InstitutionHeader = {
   adurl: string;
   level: string;
   control: string;
+  locale: string;
   rows: CsvRow[];
 };
 
@@ -46,8 +96,70 @@ export type InstitutionKPIInfo = {
   control: string;
 };
 
+export type InstitutionFeatures = {
+  unitid: number;
+  name: string;
+  country: string;
+  state: string;
+  control: string;
 
-// ----------------------- helpers -----------------------
+  tuition_fee: number | null;
+  graduation_rate_pct: number | null;
+  total_enrollment: number | null;
+
+  sat_rw_25th: number | null;
+  sat_rw_75th: number | null;
+  sat_math_25th: number | null;
+  sat_math_75th: number | null;
+
+  research_intensity: number | null;
+  h_index: number | null;
+  i10_index: number | null;
+  top_concepts: string[] | null;
+
+  international_student_percent: number | null;
+  female_percentage?: number | null;
+
+  // Locale (for urban/suburban/rural / diversity)
+  locale?: number | string | null;
+
+  // Housing / cost-related
+  book_and_supplies?: number | null;
+  food_housing_on_campus?: number | null;
+  other_expenses_on_campus?: number | null;
+  food_housing_off_campus?: number | null;
+  other_expenses_off_campus?: number | null;
+  other_expenses_off_campus_family?: number | null;
+
+  // Aid-related
+  num_awarded_aid?: number | null;
+  pct_awarded_aid?: number | null;
+  avg_amount_awarded_aid?: number | null;
+};
+
+
+function num(x: unknown): number | null {
+  if (x == null) return null;
+  const n = typeof x === "number" ? x : parseFloat(String(x));
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseTopConcepts(raw: unknown): string[] | null {
+  if (raw == null) return null;
+  if (Array.isArray(raw)) {
+    const arr = raw
+      .map((s) => String(s).trim())
+      .filter((s) => s.length > 0);
+    return arr.length ? arr : null;
+  }
+  const s = String(raw);
+  const arr = s
+    .split(/[;,]/)
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0);
+  return arr.length ? arr : null;
+}
+
 
 function toNumberOrNull(x: any): number | null {
   if (x === null || x === undefined) return null;
@@ -193,181 +305,171 @@ export async function loadData(): Promise<DataStore> {
   return CACHE;
 }
 
+// export async function searchInstitutions(
+//   q: string,
+//   page: number,
+//   pageSize: number
+// ) {
+//   const ds = await loadData();
+//   const ql = q.toLowerCase();
+
+//   const hits = ds.institutions.filter((i) =>
+//     i.name.toLowerCase().includes(ql)
+//   );
+//   const total = hits.length;
+//   const start = Math.max(0, (page - 1) * pageSize);
+//   const pageItems = hits.slice(start, start + pageSize);
+
+//   // First build basic rows
+//   const basicResults = pageItems.map((i) => ({
+//     unitid: i.unitid,
+//     name: i.name,
+//     // these will be populated from NCES via getInstitutionHeader
+//     city: "",
+//     state: "",
+//     sector: "",
+//     level: "",
+//     control: "",
+//     locale: "",
+//     slug: i.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+//   }));
+
+//   // Enrich with NCES data using your existing helper
+//   const results = await Promise.all(
+//     basicResults.map(async (inst) => {
+//       try {
+//         const header = await getInstitutionHeader(inst.unitid);
+//         return {
+//           ...inst,
+//           city: header.city,
+//           state: header.state,
+//           adurl: header.adurl,
+//           level: header.level,
+//           control: header.control,
+//           locale: header.locale,
+//         };
+//       } catch {
+//         return inst;
+//       }
+//     })
+//   );
+
+//   return { page, page_size: pageSize, total, results };
+// }
+
 export async function searchInstitutions(
   q: string,
   page: number,
   pageSize: number
 ) {
-  const ds = await loadData();
+  const index = await loadIndexJson();
   const ql = q.toLowerCase();
 
-  const hits = ds.institutions.filter((i) =>
-    i.name.toLowerCase().includes(ql)
-  );
+  const hits = index.filter((i) => i.name.toLowerCase().includes(ql));
   const total = hits.length;
   const start = Math.max(0, (page - 1) * pageSize);
   const pageItems = hits.slice(start, start + pageSize);
 
-  // First build basic rows
-  const basicResults = pageItems.map((i) => ({
+  const results = pageItems.map((i) => ({
     unitid: i.unitid,
     name: i.name,
-    // these will be populated from NCES via getInstitutionHeader
-    city: "",
-    state: "",
+    city: i.city,
+    state: i.state,
+    adurl: i.adurl,
+    level: i.level,
+    control: i.control,
+    locale: i.locale,
     sector: "",
-    level: "",
-    control: "",
     slug: i.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
   }));
-
-  // Enrich with NCES data using your existing helper
-  const results = await Promise.all(
-    basicResults.map(async (inst) => {
-      try {
-        const header = await getInstitutionHeader(inst.unitid);
-        return {
-          ...inst,
-          city: header.city,
-          state: header.state,
-          adurl: header.adurl,
-          level: header.level,
-          control: header.control,
-        };
-      } catch {
-        return inst;
-      }
-    })
-  );
 
   return { page, page_size: pageSize, total, results };
 }
 
-// export async function getInstitutionHeader(unitid: number) {
-//   const ds = await loadData();
-//   const name = ds.nameById.get(unitid);
-//   if (!name) throw new Error("Institution not found");
+export async function getInstitutionInfo(uid: number): Promise<InstitutionKPIInfo> {
+  const index = await loadIndexJson();
+  const inst = index.find((row) => row.unitid === uid);
 
-//   const rows = ds.byInst.get(unitid)!;
-//   // compute “latest year” and show a couple of headline fields
-//   const lastYear = Math.max(...rows.map((r) => (r.year as number) ?? -Infinity));
-//   const latestRow = rows.find((r) => r.year === lastYear) ?? null;
+  if (!inst) {
+    throw new Error("Institution not found");
+  }
+
+  return {
+    uid,
+    name: inst.name,
+    city: inst.city,
+    state: inst.state,
+    adurl: inst.adurl,
+    level: inst.level,
+    control: inst.control,
+  };
+}
+
+
+
+// export async function getInstitutionHeader(uid: number) : Promise<InstitutionHeader>
+// {
+//   const data = await loadData();
+//   const name = data.nameById.get(uid);
+//   if (!name) throw Error("Institution not found");
+
+//   const rows = data.byInst.get(uid) ?? [];
 
 //   const nces = await lookupNcesByInstName(name);
 
-//   const roundUp = (num: number, decimals = 2) => {
-//   const factor = 10 ** decimals;
-//   return Math.ceil(num * factor) / factor;
-// };
-
-//   const pick = (k: string) => {
-//     if (!latestRow || !(k in latestRow)) return null;
-
-//     const val = latestRow[k];
-//     if (val == null) return null;
-
-//     if (typeof val === "number") {
-//       // keep integers as-is, round floats up to 2 decimals
-//       if (Number.isInteger(val)) return val;
-//       return roundUp(val, 3);
-//     }
-
-//     if (typeof val === "string") {
-//       let s = val.trim();
-
-//       // Handle stringified array like ["CS", "AI"]
-//       if (s.startsWith("[") && s.endsWith("]")) {
-//         // remove brackets
-//         s = s.slice(1, -1).trim();
-
-//         // remove quotes around items and split by commas
-//         const parts = s
-//           .split(",")
-//           .map((p) => p.replace(/^["'\s]+|["'\s]+$/g, "")) // remove quotes + spaces
-//           .filter(Boolean);
-
-//         s = parts.join(", ");
-//       }
-
-//       return s;
-//     }
-
-//     return val;
-//   };
-
-//   // choose a small set for the header "latest.vars"
-//   const latestVars = {
-//     tuition_fee: pick("tuition_fee"),
-//     total_enrollment: pick("total_enrollment"),
-//     graduation_rate_pct: pick("graduation_rate_pct"),
-//     top_concepts: pick("top_concepts"),
-//     h_index: pick("h_index"),
-//     i10_index: pick("i10_index"),
-//     research_intensity: pick("research_intensity"),
-//     citation_impact: pick("citation_impact"),
-//     research_productivity: pick("research_productivity"),
-//     research_efficiency: pick("research_efficiency"),
-//   };
-
 //   return {
-//     unitid,
+//     uid,
 //     name,
 //     city: nces?.city ?? "",
 //     state: nces?.state ?? "",
 //     adurl: nces?.adurl ?? "",
 //     level: nces?.level ?? "",
 //     control: nces?.control ?? "",
-//     latest: {
-//       year: Number.isFinite(lastYear) ? lastYear : null,
-//       vars: Object.fromEntries(
-//         Object.entries(latestVars).filter(([, v]) => v !== null)
-//       ),
-//     },
+//     locale: nces?.locale ?? "",
+//     rows,
 //   };
 // }
 
+export async function getInstitutionHeader(uid: number): Promise<InstitutionHeader> {
+  // we still need the raw rows for time series / features
+  const ds = await loadData();
+  const rows = ds.byInst.get(uid) ?? [];
 
-export async function getInstitutionInfo(uid: number) : Promise<InstitutionKPIInfo>
-{
-  const data = await loadData();
-  const name = data.nameById.get(uid);
-  if (!name) throw Error("Institution not found");
+  // get header/meta info from precomputed index JSON
+  const index = await loadIndexJson();
+  const inst = index.find((row) => row.unitid === uid);
 
-  const nces = await lookupNcesByInstName(name);
+  if (!inst) {
+    // fallback to name only if somehow not in index
+    const name = ds.nameById.get(uid);
+    if (!name) throw new Error("Institution not found");
 
-  return {
-    uid,
-    name,
-    city: nces?.city ?? "",
-    state: nces?.state ?? "",
-    adurl: nces?.adurl ?? "",
-    level: nces?.level ?? "",
-    control: nces?.control ?? "",
-  };
-}
-
-
-export async function getInstitutionHeader(uid: number) : Promise<InstitutionHeader>
-{
-  const data = await loadData();
-  const name = data.nameById.get(uid);
-  if (!name) throw Error("Institution not found");
-
-  const rows = data.byInst.get(uid) ?? [];
-
-  const nces = await lookupNcesByInstName(name);
+    return {
+      uid,
+      name,
+      city: "",
+      state: "",
+      adurl: "",
+      level: "",
+      control: "",
+      locale: "",
+      rows,
+    };
+  }
 
   return {
     uid,
-    name,
-    city: nces?.city ?? "",
-    state: nces?.state ?? "",
-    adurl: nces?.adurl ?? "",
-    level: nces?.level ?? "",
-    control: nces?.control ?? "",
+    name: inst.name,
+    city: inst.city,
+    state: inst.state,
+    adurl: inst.adurl,
+    level: inst.level,
+    control: inst.control,
+    locale: inst.locale,
     rows,
   };
 }
+
 
 
 export function getInstitutionFeature(header: InstitutionHeader) {
@@ -471,6 +573,12 @@ export function getInstitutionFeature(header: InstitutionHeader) {
 
   return { years, features, research };
 }
+
+
+export async function getAllInstitutionFeatures(): Promise<InstitutionFeatures[]> {
+  return loadFeaturesJson();
+}
+
 
 export async function getInstitutionSeries(unitid: number, varList: string[], yearFrom?: number, yearTo?: number) {
   const ds = await loadData();

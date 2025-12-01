@@ -33,6 +33,7 @@ const navItems: NavItem[] = [
     subItems: [
       { name: "Data Visualization", path: "/data-visualization", pro: false },
       { name: "Comparison", path: "/comparing", pro: false },
+      { name: "Recommendation", path: "/recommendation", pro: false },
     ],
   },
   // {

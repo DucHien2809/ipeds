@@ -12,6 +12,7 @@ type Inst = {
   sector: string;
   level: string;
   control: string;
+  locale: string;
   slug: string;
   adurl: string;
 };
@@ -98,7 +99,7 @@ export default function DataVisualizationPage() {
               <th className="px-4 py-2 font-medium text-center">City</th>
               <th className="px-4 py-2 font-medium text-center">State</th>
               <th className="px-4 py-2 font-medium text-center">Admission Page</th>
-              <th className="px-4 py-2 font-medium text-center">Level</th>
+              <th className="px-4 py-2 font-medium text-center">Campus</th>
               <th className="px-4 py-2 font-medium text-center">Control</th>
               <th className="px-4 py-2 font-medium text-center">Information</th>
             </tr>
@@ -110,7 +111,7 @@ export default function DataVisualizationPage() {
                   <td className="px-4 py-2">{r.name}</td>
                   <td className="px-4 py-2 text-center">{r.city}</td>
                   <td className="px-4 py-2 text-center">{r.state}</td>
-                  <td className="px-4 py-2 text-center">
+                  <td className="px-4 py-2 text-center max-w-[220px] truncate">
                     {r.adurl ? (
                       <a
                         href={r.adurl.startsWith("http") ? r.adurl : `https://${r.adurl}`}
@@ -124,7 +125,7 @@ export default function DataVisualizationPage() {
                       <span className="text-gray-400">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-2 text-center">{r.level}</td>
+                  <td className="px-4 py-2 text-center">{r.locale}</td>
                   <td className="px-4 py-2 text-center">{r.control}</td>
                   <td className="px-4 py-2 text-center">
                     <Link
