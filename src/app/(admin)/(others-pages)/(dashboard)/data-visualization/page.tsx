@@ -108,7 +108,7 @@ export default function DataVisualizationPage() {
             {data?.results?.length ? (
               data.results.map((r) => (
                 <tr key={r.unitid} className="border-t">
-                  <td className="px-4 py-2">{r.name}</td>
+                  <td className="px-4 py-2 max-w-[220px] truncate">{r.name}</td>
                   <td className="px-4 py-2 text-center">{r.city}</td>
                   <td className="px-4 py-2 text-center">{r.state}</td>
                   <td className="px-4 py-2 text-center max-w-[220px] truncate">
@@ -125,7 +125,7 @@ export default function DataVisualizationPage() {
                       <span className="text-gray-400">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-2 text-center max-w-[220px] truncate">{r.locale}</td>
+                  <td className="px-4 py-2 text-center">{r.locale}</td>
                   <td className="px-4 py-2 text-center">{r.control}</td>
                   <td className="px-4 py-2 text-center">
                     <Link

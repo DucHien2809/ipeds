@@ -189,6 +189,9 @@ export default function InstitutionPage() {
   const academic_support_expense = extract("academic_support_expense_per_fte");
   const student_services_expense = extract("student_services_expense_per_fte");
 
+  const physical_item = extract("physical_item_circulation");
+  const digital_item = extract("digital_item_circulation");
+
 
     const fteDivergingDataByYear = useMemo(() => {
       const result: Record<
@@ -333,6 +336,34 @@ export default function InstitutionPage() {
 
       return Object.keys(byYear).length ? byYear : null;
     }, [years, bs_1st, bs_2nd, ms_1st, ms_2nd, phd_1st, phd_2nd]);
+
+    const library_item = useMemo(() => {
+      if (!physical_item || !digital_item || !years.length) {
+        return null;
+      }
+      const categories = [
+        "Physical Item",
+        "Digital Item",
+      ];
+
+      const byYear: Record<string, { categories: string[]; series: number[] }> = {};
+
+      years.forEach((year, idx) => {
+        const slices = [
+          physical_item[idx],
+          digital_item[idx],
+        ];
+
+        if (slices.some((v) => v != null)) {
+          byYear[String(year)] = {
+            categories,
+            series: slices.map((v) => (v == null ? 0 : v)),
+          };
+        }
+      });
+
+      return Object.keys(byYear).length ? byYear : null;
+    }, [years, physical_item, digital_item]);
 
 
   const degreePieYearOptions = useMemo(
@@ -892,6 +923,31 @@ export default function InstitutionPage() {
               )
             }
           </ChartLayout.Panel>   
+
+          {/* Library item pie */}
+          <ChartLayout.Panel side="right" heightRatio={0.5}>
+            {(height) =>
+              hasData(library_item) && degreePieYearOptions.length ? (
+                <ApexChart
+                  type="pie"
+                  title="Library Item Composition"
+                  categories={[]}
+                  series={[]}
+                  height={height}
+                  yearOptions={degreePieYearOptions}
+                  dataByYear={library_item ?? undefined} 
+                  colors={[
+                    "#3B82F6",
+                    "#ba7c00ff",
+                  ]}
+                />
+              ) : (
+                <div className="text-sm text-gray-400">
+                  No library item data available.
+                </div>
+              )
+            }
+          </ChartLayout.Panel>
 
         </ChartLayout>
       ) : (

@@ -125,6 +125,7 @@ export type InstitutionFeatures = {
   tuition_fee: number | null;
   graduation_rate_pct: number | null;
   total_enrollment: number | null;
+  total_percent_admitted?: number | null;
 
   sat_rw_25th: number | null;
   sat_rw_75th: number | null;

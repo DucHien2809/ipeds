@@ -190,6 +190,11 @@
   body {
     @apply relative font-normal font-outfit z-1 bg-gray-50;
   }
+  .dark {
+    /* dark mode hot colors (slightly lighter / warmer) */
+    --box-upper-hot: #fb923c;  /* light orange */
+    --box-lower-hot: #fdba74;  /* soft amber */
+  }
 }
 
 @utility menu-item {

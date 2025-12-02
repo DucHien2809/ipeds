@@ -43,6 +43,7 @@ type FitBreakdown = {
   gradSuccess: number;
   campusMatch: number;
   researchMatch: number;
+  prestige: number;
 };
 
 type UniversityRecommendation = {
@@ -152,6 +153,35 @@ function topicMatch(intended: string, concepts: string[] | null): number {
   const hit = concepts.some((c) => c.toLowerCase().includes(q));
   return hit ? 1.0 : 0.3;
 }
+
+function normalizeAdmissionRate(raw: number | null | undefined): number | null {
+  if (raw == null || Number.isNaN(raw)) return null;
+  const val = raw > 1.0001 ? raw / 100 : raw; // handle 0–100 or 0–1
+  return clamp(val, 0, 1);
+}
+
+
+function scorePrestige(inst: InstitutionFeatures): number {
+  // 0–1 pieces
+  const grad = normalizeGradRate(inst.graduation_rate_pct) ?? 0.5;
+  const research = normalizeResearchScore(inst.h_index);
+  const admit = normalizeAdmissionRate(inst.total_percent_admitted);
+
+  // Selectivity: lower admit rate → higher prestige
+  let selectivity = 0.5;
+  if (admit != null) {
+    selectivity = 1 - admit; // 5% admit → 0.95, 50% → 0.5, etc.
+  }
+
+  // Combine: tweak weights to taste
+  const raw =
+    0.4 * selectivity +
+    0.3 * research +
+    0.3 * grad;
+
+  return 100 * clamp(raw, 0, 1);
+}
+
 
 function inferLocaleCategory(
   locale: number | string | null | undefined,
@@ -439,22 +469,25 @@ function computeWeights(personal: PersonalPreferences) {
   const I_campus = clamp(personal.campusSizePreference / 10, 0, 1);
   const I_div = clamp(personal.diversityImportance / 10, 0, 1);
   const I_aid = clamp(personal.aidImportance / 10, 0, 1);
+  const I_prestige = 0.7;
 
   let w_acad = 0.40;
   let w_fin = 0.30;
   let w_grad = 0.10;
   let w_campus = 0.10;
   let w_research = 0.10;
+  let w_prestige = 0.10;
 
   // --- Adjust based on user preferences (small modulations)
   w_fin += 0.10 * I_afford + 0.05 * I_aid;        
   w_research += 0.10 * I_research;  
   w_grad += 0.05 * I_grad;
   w_campus += 0.05 * I_campus + 0.05 * I_div;
+  w_prestige += 0.20 * I_prestige;
 
 
   // Normalize to sum = 1
-  const sum = w_acad + w_fin + w_grad + w_campus + w_research;
+  const sum = w_acad + w_fin + w_grad + w_campus + w_research + w_prestige;
 
   return {
     acad: w_acad / sum,
@@ -462,6 +495,7 @@ function computeWeights(personal: PersonalPreferences) {
     grad: w_grad / sum,
     campus: w_campus / sum,
     research: w_research / sum,
+    prestige: w_prestige / sum,
   };
 }
 
@@ -480,6 +514,7 @@ function buildTagsAndExplanation(
     gradSuccess,
     campusMatch,
     researchMatch,
+    prestige
   } = breakdown;
 
   // ---------- 1) Safety / Match / Reach (still from academicFit) ----------
@@ -495,6 +530,10 @@ function buildTagsAndExplanation(
   if (academicFit >= 85) tags.push("Strong Academic Fit");
   else if (academicFit >= 70) tags.push("Competitive for Your Stats");
   else tags.push("Reach for Your Stats");
+
+  // Prestige tag
+  if (prestige >= 85) tags.push("Highly Prestigious");
+  else if (prestige >= 70) tags.push("Well-Recognized");
 
   // Financial tag
   if (financialFit >= 80) tags.push("Budget-Friendly");
@@ -806,13 +845,15 @@ export async function POST(req: NextRequest) {
     const gradSuccess = scoreGraduation(inst);
     const campusMatch = scoreCampus(inst, payload.personal, payload.financial);
     const researchMatch = scoreResearch(inst, payload.academic);
+    const prestige = scorePrestige(inst);
 
     const fitScore =
       weights.acad * academicFit +
       weights.fin * financialFit +
       weights.grad * gradSuccess +
       weights.campus * campusMatch +
-      weights.research * researchMatch;
+      weights.research * researchMatch
+      weights.prestige * prestige;
 
     const breakdown: FitBreakdown = {
       academicFit: roundTo(academicFit, 1),
@@ -820,6 +861,7 @@ export async function POST(req: NextRequest) {
       gradSuccess: roundTo(gradSuccess, 1),
       campusMatch: roundTo(campusMatch, 1),
       researchMatch: roundTo(researchMatch, 1),
+      prestige: roundTo(prestige, 1),
     };
 
     const { safetyBand, tags, explanation } = buildTagsAndExplanation(

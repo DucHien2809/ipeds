@@ -1,12 +1,9 @@
-// src/app/(...)/comparing/view/ComparingViewClient.tsx
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import ApexChart from "@/components/charts/ApexChart";
 import ChartLayout from "@/components/charts/ChartLayout";
-
-// ---------- TYPES (aligned with new single-inst page) ----------
 
 type HeaderResp = {
   unitid: number;
@@ -116,8 +113,6 @@ export default function ComparingViewClient() {
     });
     return map;
   }, [bundles]);
-
-  // ---------- data fetching using new /features endpoint ----------
 
   useEffect(() => {
     if (!unitidStrings.length) {
@@ -304,7 +299,7 @@ export default function ComparingViewClient() {
     [bundles],
   );
 
-  // admissions combined series (3 per institution)
+  // admissions combined series (3 per institution) – still used for hasData checks if needed
   const admissionsSeries = useMemo(() => {
     if (!applicantsMulti.years.length) return [];
     const s: { name: string; data: (number | null)[] }[] = [];
@@ -334,6 +329,204 @@ export default function ComparingViewClient() {
 
     return s;
   }, [applicantsMulti, admittedMulti, enrolledMulti]);
+
+  const satBoxByYear = useMemo(() => {
+    const years = satTotal25Multi.years; // already aligned with 75th
+    const dataByYear: Record<
+      string,
+      { categories: (string | number)[]; series: any[] }
+    > = {};
+
+    years.forEach((year, yearIdx) => {
+      const series: any[] = [];
+
+      bundles.forEach((b, instIdx) => {
+        const v25 =
+          satTotal25Multi.series[instIdx]?.data[yearIdx] ?? null;
+        const v75 =
+          satTotal75Multi.series[instIdx]?.data[yearIdx] ?? null;
+
+        if (v25 == null || v75 == null) return;
+
+        const q1 = v25 as number;
+        const q3 = v75 as number;
+        const median = (q1 + q3) / 2;
+        const iqr = q3 - q1;
+        const min = Math.max(0, q1 - 1.5 * iqr);
+        const max = q3 + 1.5 * iqr;
+
+        series.push({
+          name: b.name,
+          color: instColorMap[b.name], // <– per-institution color
+          data: [
+            {
+              x: "SAT Total",
+              y: [min, q1, median, q3, max],
+            },
+          ],
+        });
+      });
+
+      if (series.length) {
+        dataByYear[String(year)] = {
+          categories: ["SAT Total"],
+          series,
+        };
+      }
+    });
+
+    return { years, dataByYear };
+  }, [satTotal25Multi, satTotal75Multi, bundles, instColorMap]);
+
+  const actBoxByYear = useMemo(() => {
+    const yearSet = new Set<number>();
+    actComp25Multi.years.forEach((y) => yearSet.add(y));
+    actComp75Multi.years.forEach((y) => yearSet.add(y));
+    actEng25Multi.years.forEach((y) => yearSet.add(y));
+    actEng75Multi.years.forEach((y) => yearSet.add(y));
+
+    const years = Array.from(yearSet).sort((a, b) => a - b);
+    const dataByYear: Record<
+      string,
+      { categories: (string | number)[]; series: any[] }
+    > = {};
+
+    years.forEach((year) => {
+      const idxC25 = actComp25Multi.years.indexOf(year);
+      const idxC75 = actComp75Multi.years.indexOf(year);
+      const idxE25 = actEng25Multi.years.indexOf(year);
+      const idxE75 = actEng75Multi.years.indexOf(year);
+
+      const series: any[] = [];
+
+      bundles.forEach((b, instIdx) => {
+        const points: {
+          x: string;
+          y: [number, number, number, number, number];
+        }[] = [];
+
+        // Composite
+        const c25 =
+          idxC25 === -1
+            ? null
+            : actComp25Multi.series[instIdx]?.data[idxC25] ?? null;
+        const c75 =
+          idxC75 === -1
+            ? null
+            : actComp75Multi.series[instIdx]?.data[idxC75] ?? null;
+
+        if (c25 != null && c75 != null) {
+          const q1 = c25 as number;
+          const q3 = c75 as number;
+          const median = (q1 + q3) / 2;
+          const iqr = q3 - q1;
+          const min = Math.max(0, q1 - 1.5 * iqr);
+          const max = q3 + 1.5 * iqr;
+          points.push({ x: "Composite", y: [min, q1, median, q3, max] });
+        }
+
+        // English
+        const e25 =
+          idxE25 === -1
+            ? null
+            : actEng25Multi.series[instIdx]?.data[idxE25] ?? null;
+        const e75 =
+          idxE75 === -1
+            ? null
+            : actEng75Multi.series[instIdx]?.data[idxE75] ?? null;
+
+        if (e25 != null && e75 != null) {
+          const q1 = e25 as number;
+          const q3 = e75 as number;
+          const median = (q1 + q3) / 2;
+          const iqr = q3 - q1;
+          const min = Math.max(0, q1 - 1.5 * iqr);
+          const max = q3 + 1.5 * iqr;
+          points.push({ x: "English", y: [min, q1, median, q3, max] });
+        }
+
+        if (points.length) {
+          series.push({
+            name: b.name,
+            color: instColorMap[b.name], // <– per-institution color
+            data: points,
+          });
+        }
+      });
+
+      if (series.length) {
+        const hasComp = series.some((s) =>
+          s.data.some((p: any) => p.x === "Composite"),
+        );
+        const hasEng = series.some((s) =>
+          s.data.some((p: any) => p.x === "English"),
+        );
+
+        const categories: string[] = [];
+        if (hasComp) categories.push("Composite");
+        if (hasEng) categories.push("English");
+
+        dataByYear[String(year)] = {
+          categories,
+          series,
+        };
+      }
+    });
+
+    return { years, dataByYear };
+  }, [
+    actComp25Multi,
+    actComp75Multi,
+    actEng25Multi,
+    actEng75Multi,
+    bundles,
+    instColorMap,
+  ]);
+
+
+  const admissionsByYear = useMemo(() => {
+    const years = applicantsMulti.years;
+    const dataByYear: Record<
+      string,
+      { categories: (string | number)[]; series: any[] }
+    > = {};
+
+    years.forEach((year, yearIdx) => {
+      const categories: string[] = [];
+      const applicants: (number | null)[] = [];
+      const admittedVals: (number | null)[] = [];
+      const enrolledVals: (number | null)[] = [];
+
+      bundles.forEach((b, instIdx) => {
+        const a =
+          applicantsMulti.series[instIdx]?.data[yearIdx] ?? null;
+        const ad =
+          admittedMulti.series[instIdx]?.data[yearIdx] ?? null;
+        const en =
+          enrolledMulti.series[instIdx]?.data[yearIdx] ?? null;
+
+        if (a == null && ad == null && en == null) return;
+
+        categories.push(b.name);
+        applicants.push(a);
+        admittedVals.push(ad);
+        enrolledVals.push(en);
+      });
+
+      if (categories.length) {
+        dataByYear[String(year)] = {
+          categories,
+          series: [
+            { name: "Applicants", data: applicants },
+            { name: "Admitted (est.)", data: admittedVals },
+            { name: "Enrolled (est.)", data: enrolledVals },
+          ],
+        };
+      }
+    });
+
+    return { years, dataByYear };
+  }, [applicantsMulti, admittedMulti, enrolledMulti, bundles]);
 
   // ---------- early returns ----------
 
@@ -414,7 +607,7 @@ export default function ComparingViewClient() {
           </ChartLayout.Panel>
 
           {/* Enrollment comparison */}
-          <ChartLayout.Panel side="right" heightRatio={0.5}>
+          <ChartLayout.Panel side="right" heightRatio={0.7}>
             {(height) =>
               hasData(enrollMulti.series.flatMap((s) => s.data)) ? (
                 <ApexChart
@@ -442,7 +635,7 @@ export default function ComparingViewClient() {
           </ChartLayout.Panel>
 
           {/* Graduation rate comparison */}
-          <ChartLayout.Panel side="right" heightRatio={0.5}>
+          <ChartLayout.Panel side="right" heightRatio={0.8}>
             {(height) =>
               hasData(gradMulti.series.flatMap((s) => s.data)) ? (
                 <ApexChart
@@ -471,11 +664,11 @@ export default function ComparingViewClient() {
           {/* SAT comparison */}
           <ChartLayout.Panel side="right" heightRatio={0.7}>
             {(height) => {
-              const satHasData =
-                hasData(satTotal25Multi.series.flatMap((s) => s.data)) ||
-                hasData(satTotal75Multi.series.flatMap((s) => s.data));
+              const hasSat =
+                satBoxByYear.years.length &&
+                Object.keys(satBoxByYear.dataByYear).length;
 
-              if (!satHasData) {
+              if (!hasSat) {
                 return (
                   <div className="text-sm text-gray-400">
                     No SAT data available for comparison.
@@ -483,30 +676,17 @@ export default function ComparingViewClient() {
                 );
               }
 
-              const series = [
-                ...satTotal25Multi.series.map((s) => ({
-                  name: `${s.name} (25th)`,
-                  data: s.data,
-                })),
-                ...satTotal75Multi.series.map((s) => ({
-                  name: `${s.name} (75th)`,
-                  data: s.data,
-                })),
-              ];
-
-              const colors = series.map((s) => {
-                const instName = s.name.split(" (")[0];
-                return instColorMap[instName] ?? "#3B82F6";
-              });
-
               return (
                 <ApexChart
-                  type="area"
-                  title="SAT Composition (Comparison)"
-                  categories={satTotal75Multi.years}
-                  series={series}
+                  type="boxPlot"
+                  title="SAT Distribution by Institution"
+                  categories={[]} // overridden by dataByYear
+                  series={[]}      // overridden by dataByYear
                   height={height}
-                  colors={colors}
+                  yearOptions={satBoxByYear.years}
+                  hideLegend={true}
+                  dataByYear={satBoxByYear.dataByYear}
+                  hideXAxisLabels   // still hiding x-axis labels
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -518,16 +698,14 @@ export default function ComparingViewClient() {
             }}
           </ChartLayout.Panel>
 
-          {/* ACT comparison */}
+          {/* ACT comparison*/}
           <ChartLayout.Panel side="right" heightRatio={0.7}>
             {(height) => {
-              const actHasData =
-                hasData(actComp25Multi.series.flatMap((s) => s.data)) ||
-                hasData(actComp75Multi.series.flatMap((s) => s.data)) ||
-                hasData(actEng25Multi.series.flatMap((s) => s.data)) ||
-                hasData(actEng75Multi.series.flatMap((s) => s.data));
+              const hasAct =
+                actBoxByYear.years.length &&
+                Object.keys(actBoxByYear.dataByYear).length;
 
-              if (!actHasData) {
+              if (!hasAct) {
                 return (
                   <div className="text-sm text-gray-400">
                     No ACT data available for comparison.
@@ -535,45 +713,17 @@ export default function ComparingViewClient() {
                 );
               }
 
-              const categories = actComp25Multi.years;
-              const actSeries: { name: string; data: (number | null)[] }[] = [];
-
-              actComp25Multi.series.forEach((s) =>
-                actSeries.push({
-                  name: `${s.name} - ACT Comp 25th`,
-                  data: s.data,
-                }),
-              );
-              actComp75Multi.series.forEach((s) =>
-                actSeries.push({
-                  name: `${s.name} - ACT Comp 75th`,
-                  data: s.data,
-                }),
-              );
-              actEng25Multi.series.forEach((s) =>
-                actSeries.push({
-                  name: `${s.name} - ACT Eng 25th`,
-                  data: s.data,
-                }),
-              );
-              actEng75Multi.series.forEach((s) =>
-                actSeries.push({
-                  name: `${s.name} - ACT Eng 75th`,
-                  data: s.data,
-                }),
-              );
-
               return (
                 <ApexChart
-                  type="area"
-                  title="ACT Composition (Comparison)"
-                  categories={categories}
-                  series={actSeries}
+                  type="boxPlot"
+                  title="ACT Distribution by Institution"
+                  categories={[]}
+                  series={[]}
                   height={height}
-                  colors={tuitionMulti.series.map(
-                    (s) => instColorMap[s.name] ?? "#3B82F6",
-                  )}
-                  hideLegend
+                  yearOptions={actBoxByYear.years}
+                  hideLegend={true}
+                  dataByYear={actBoxByYear.dataByYear}
+                  hideXAxisLabels   // you can set this to false if you want "Composite"/"English" visible
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -613,18 +763,23 @@ export default function ComparingViewClient() {
 
           {/* Admissions comparison */}
           <ChartLayout.Panel side="left" heightRatio={1}>
-            {(height) =>
-              applicantsMulti.years.length &&
-              hasData(admissionsSeries.flatMap((s) => s.data)) ? (
+            {(height) => {
+              const hasAdmissions =
+                admissionsByYear.years.length &&
+                Object.keys(admissionsByYear.dataByYear).length;
+
+              return hasAdmissions ? (
                 <ApexChart
                   type="bar"
-                  title="Admissions Data (Comparison)"
-                  categories={applicantsMulti.years}
-                  series={admissionsSeries}
+                  title="Admissions Data by Year"
+                  categories={[]} // overridden
+                  series={[]} // overridden
                   height={height}
-                  colors={tuitionMulti.series.map(
-                    (s) => instColorMap[s.name] ?? "#3B82F6",
-                  )}
+                  yearOptions={admissionsByYear.years}
+                  dataByYear={admissionsByYear.dataByYear}
+                  stacked={false}
+                  showZeroLine
+                  colors={["#2563EB", "#F97316", "#16A34A"]}
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -636,8 +791,8 @@ export default function ComparingViewClient() {
                 <div className="text-sm text-gray-400">
                   No application/admission data available for comparison.
                 </div>
-              )
-            }
+              );
+            }}
           </ChartLayout.Panel>
         </ChartLayout>
       )}

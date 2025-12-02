@@ -1,3 +1,4 @@
+// src/components/charts/ApexChart.tsx
 "use client";
 
 import dynamic from "next/dynamic";
@@ -9,17 +10,26 @@ const Chart = dynamic(() => import("react-apexcharts"), {
   ssr: false,
 }) as any;
 
-type ChartDataByYear = Record<
+export type ChartDataByYear = Record<
   string,
   {
     categories: (string | number)[];
-    // for pies: number[]; for bar/line/area: full series array
+    // for pies: number[]; for others: full series array
     series: any;
   }
 >;
 
 export interface ApexChartProps {
-  type?: "line" | "bar" | "area" | "pie" | "donut" | "radar" | "scatter" | string;
+  type?:
+    | "line"
+    | "bar"
+    | "area"
+    | "pie"
+    | "donut"
+    | "radar"
+    | "scatter"
+    | "boxPlot"
+    | string;
   title?: ReactNode;
   categories?: (string | number)[];
   series: any[]; // keep loose to avoid fighting react-apexcharts types
@@ -36,7 +46,11 @@ export interface ApexChartProps {
   dataByYear?: ChartDataByYear;
   // Axis label helpers
   alternateCategoryLabels?: boolean;
+  truncateCategoryLabels?: boolean;
+  maxCategoryLabelLength?: number;
+  hideXAxisLabels?: boolean;
 }
+
 export default function ApexChart({
   type = "area",
   title,
@@ -53,15 +67,12 @@ export default function ApexChart({
   yearOptions,
   dataByYear,
   alternateCategoryLabels = false,
+  truncateCategoryLabels = false,
+  maxCategoryLabelLength = 14,
+  hideXAxisLabels = false,
 }: ApexChartProps) {
-  const isPieLike = type === "pie" || type === "donut";
-
   const [selectedYear, setSelectedYear] = useState<string | null>(() => {
-    if (
-      yearOptions &&
-      yearOptions.length > 0 &&
-      dataByYear
-    ) {
+    if (yearOptions && yearOptions.length > 0 && dataByYear) {
       const last = String(yearOptions[yearOptions.length - 1]);
       if (dataByYear[last]) return last;
     }
@@ -92,17 +103,30 @@ export default function ApexChart({
     };
   }, [yearOptions, dataByYear, selectedYear, categories, series]);
 
-
-    const options = useMemo(() => {
+  const options = useMemo(() => {
     const isPieLike = type === "pie" || type === "donut";
     const isBar = type === "bar";
 
-    // detect negatives so stacking behaves sanely
+    // read theme-aware boxPlot colors from CSS variables (Tailwind .dark updates them)
+    let boxUpperColor = "#DC2626";
+    let boxLowerColor = "#F97316";
+    if (typeof window !== "undefined") {
+      const styles = getComputedStyle(document.documentElement);
+      boxUpperColor =
+        styles.getPropertyValue("--box-upper-hot").trim() || boxUpperColor;
+      boxLowerColor =
+        styles.getPropertyValue("--box-lower-hot").trim() || boxLowerColor;
+    }
+
+    // detect negatives so stacking behaves sanely (ignore boxPlot)
     const hasNegative =
       !isPieLike &&
+      type !== "boxPlot" &&
       Array.isArray(computedSeries) &&
       computedSeries.some((s: any) =>
-        (s.data || []).some((v: number) => typeof v === "number" && v < 0),
+        (s.data || []).some(
+          (v: any) => typeof v === "number" && Number(v) < 0,
+        ),
       );
 
     const base: any = {
@@ -112,14 +136,16 @@ export default function ApexChart({
         zoom: { enabled: false },
         animations: { enabled: true },
         stacked: stacked && !hasNegative,
-        stackType: stacked && !hasNegative ? "100%" : undefined,
+        stackType: stacked && !hasNegative ? stackType : undefined,
       },
       grid: { strokeDashArray: 3 },
       tooltip: {
         shared: type !== "pie" && type !== "donut",
         intersect: false,
       },
-      legend: hideLegend ? {show: false} : { position: "top", horizontalAlign: "left" },
+      legend: hideLegend
+        ? { show: false }
+        : { position: "top", horizontalAlign: "left" },
       dataLabels: { enabled: false },
       colors,
     };
@@ -131,6 +157,18 @@ export default function ApexChart({
           shadeIntensity: 0.4,
           opacityFrom: 0.3,
           opacityTo: 0.1,
+        },
+      };
+    }
+
+    if (type === "boxPlot") {
+      base.plotOptions = {
+        ...(base.plotOptions || {}),
+        boxPlot: {
+          colors: {
+            upper: boxUpperColor,
+            lower: boxLowerColor,
+          },
         },
       };
     }
@@ -155,6 +193,7 @@ export default function ApexChart({
       }
     }
 
+    // Pie / donut: labels instead of x-axis
     if (isPieLike) {
       return {
         ...base,
@@ -163,16 +202,84 @@ export default function ApexChart({
       };
     }
 
+    // Tooltip: boxPlot gets a custom renderer, others use yFormatter
+    const tooltip =
+      type === "boxPlot"
+        ? {
+            ...base.tooltip,
+            // per-series tooltip so each box is hoverable
+            shared: false,
+            intersect: true,
+            custom: function ({ seriesIndex, dataPointIndex, w }: any) {
+              const seriesCfg = w.config.series?.[seriesIndex];
+              const point = seriesCfg?.data?.[dataPointIndex];
+
+              // point should be { x, y: [min, q1, median, q3, max] }
+              if (!point || !Array.isArray(point.y)) return "";
+
+              const [min, _q1, median, _q3, max] = point.y as number[];
+
+              const fmt = (v: number) =>
+                typeof yFormatter === "function" ? yFormatter(v) : String(v);
+
+              const seriesName = w.globals.seriesNames[seriesIndex];
+              const xLabel = point.x ?? w.globals.labels[dataPointIndex];
+
+              // Use Tailwind classes so dark mode "just works"
+              return `
+                <div
+                  class="apex-tooltip rounded border px-2 py-1 text-xs bg-white text-slate-900 border-slate-200 dark:bg-slate-900 dark:text-slate-50 dark:border-slate-700"
+                >
+                  <div><strong>${seriesName}</strong></div>
+                  <div class="mt-0.5">${xLabel}</div>
+                  <div class="mt-1">
+                    Min: ${fmt(min)}<br/>
+                    Median: ${fmt(median)}<br/>
+                    Max: ${fmt(max)}
+                  </div>
+                </div>
+              `;
+            },
+          }
+        : {
+            ...base.tooltip,
+            shared: true,
+            intersect: false,
+            y: {
+              formatter: (val: number) =>
+                typeof yFormatter === "function"
+                  ? yFormatter(val)
+                  : String(val),
+            },
+          };
+
     return {
       ...base,
-      stroke: { curve: "smooth", width: 2 },
+      stroke:
+        type === "boxPlot" ? { width: 1 } : { curve: "smooth", width: 2 },
       xaxis: {
         categories: computedCategories,
-        labels: {
-          rotate: 0,
-          formatter: (val: any, index: number) =>
-            alternateCategoryLabels && index % 2 === 1 ? "" : String(val),
-        },
+        labels: hideXAxisLabels
+          ? { show: false }
+          : {
+              rotate: 0,
+              formatter: (val: any, index: number) => {
+                let label = String(val);
+
+                if (
+                  truncateCategoryLabels &&
+                  label.length > maxCategoryLabelLength
+                ) {
+                  label = label.slice(0, maxCategoryLabelLength) + "…";
+                }
+
+                if (alternateCategoryLabels && index % 2 === 1) {
+                  return "";
+                }
+
+                return label;
+              },
+            },
         axisBorder: { show: false },
       },
       yaxis: {
@@ -181,58 +288,60 @@ export default function ApexChart({
             typeof yFormatter === "function" ? yFormatter(val) : String(val),
         },
       },
-      tooltip: {
-        ...base.tooltip,
-        y: {
-          formatter: (val: number) =>
-            typeof yFormatter === "function" ? yFormatter(val) : String(val),
-        },
-      },
+      tooltip,
     };
   }, [
     type,
     stacked,
     stackType,
     horizontal,
+    showZeroLine,
     computedCategories,
     computedSeries,
     yFormatter,
     colors,
-    showZeroLine,
+    hideLegend,
     alternateCategoryLabels,
+    truncateCategoryLabels,
+    maxCategoryLabelLength,
+    hideXAxisLabels,
   ]);
 
-
-    const enableYearSwitch =
+  const enableYearSwitch =
     !!yearOptions && yearOptions.length > 0 && !!dataByYear;
 
-    return (
-      <div className="min-w-0">
-        <div className="mb-1 flex items-center justify-between gap-2">
-          {title ? <div className="text-sm font-medium text-black dark:text-white">{title}</div> : <div />}
+  return (
+    <div className="min-w-0">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        {title ? (
+          <div className="text-sm font-medium text-black dark:text-white">
+            {title}
+          </div>
+        ) : (
+          <div />
+        )}
 
-          {enableYearSwitch && (
-            <select
-              className="rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700"
-              value={selectedYear ?? ""}
-              onChange={(e) => setSelectedYear(e.target.value)}
-            >
-              {yearOptions!.map((year) => (
-                <option key={year} value={year}>
-                  {year}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
-
-        <Chart
-          options={options}
-          series={computedSeries}
-          type={type}
-          height={height}
-        />
+        {enableYearSwitch && (
+          <select
+            className="rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 dark:bg-slate-800 dark:border-slate-600 dark:text-slate-100"
+            value={selectedYear ?? ""}
+            onChange={(e) => setSelectedYear(e.target.value)}
+          >
+            {yearOptions!.map((year) => (
+              <option key={year} value={year}>
+                {year}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
-    );
 
+      <Chart
+        options={options}
+        series={computedSeries}
+        type={type}
+        height={height}
+      />
+    </div>
+  );
 }
