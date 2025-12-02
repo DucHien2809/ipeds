@@ -665,9 +665,9 @@ export default function RecommendationPage() {
                 </div>
 
                 <div className="flex flex-col items-end">
-                  <div className="text-xs text-gray-500">
+                  {/* <div className="text-xs text-gray-500">
                     Personalized Fit Score
-                  </div>
+                  </div> */}
                   <div className="text-3xl font-bold text-emerald-600">
                     {roundTo(uni.fitScore, 0)}
                   </div>

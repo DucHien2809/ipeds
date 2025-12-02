@@ -39,17 +39,36 @@ async function loadFeaturesJson(): Promise<InstitutionFeatures[]> {
     const raw = await readFile(file, "utf8");
     const parsed = JSON.parse(raw) as any[];
 
-    const normalized: InstitutionFeatures[] = parsed.map((row) => ({
-      ...row,
-      sat_rw_25th:
-        row.sat_rw_25th ?? row["25th_pct_sat_rw"] ?? null,
-      sat_rw_75th:
-        row.sat_rw_75th ?? row["75th_pct_sat_rw"] ?? null,
-      sat_math_25th:
-        row.sat_math_25th ?? row["25th_pct_sat_math"] ?? null,
-      sat_math_75th:
-        row.sat_math_75th ?? row["75th_pct_sat_math"] ?? null,
-    }));
+    // load index so we can pull control / locale / state
+    const index = await loadIndexJson();
+    const indexByUnitid = new Map<number, InstitutionIndexRow>(
+      index.map((row) => [row.unitid, row]),
+    );
+
+    const normalized: InstitutionFeatures[] = parsed.map((row) => {
+      const indexRow = indexByUnitid.get(row.unitid);
+
+      return {
+        // base row from features JSON
+        ...row,
+
+        // make sure these fields exist even if the JSON doesn’t have them
+        country: row.country ?? "USA",
+        state: row.state ?? indexRow?.state ?? "",
+        control: row.control ?? indexRow?.control ?? "",
+        locale: row.locale ?? indexRow?.locale ?? null,
+
+        // keep your SAT normalization
+        sat_rw_25th:
+          row.sat_rw_25th ?? row["25th_pct_sat_rw"] ?? null,
+        sat_rw_75th:
+          row.sat_rw_75th ?? row["75th_pct_sat_rw"] ?? null,
+        sat_math_25th:
+          row.sat_math_25th ?? row["25th_pct_sat_math"] ?? null,
+        sat_math_75th:
+          row.sat_math_75th ?? row["75th_pct_sat_math"] ?? null,
+      } as InstitutionFeatures;
+    });
 
     return normalized;
   })();

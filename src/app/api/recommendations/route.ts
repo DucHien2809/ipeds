@@ -76,11 +76,21 @@ function roundTo(x: number, decimals: number): number {
 }
 
 // Map CSV string control → "Public" | "Private"
-function normalizeControl(raw: string | null | undefined): "Public" | "Private" {
-  const s = (raw || "").toLowerCase();
+function normalizeControl(
+  raw: string | number | null | undefined,
+): "Public" | "Private" {
+  if (raw == null) return "Private";
+
+  const num = Number(raw);
+  if (!Number.isNaN(num) && num > 0) {
+    if (num === 1) return "Public";
+    return "Private";
+  }
+  const s = String(raw).toLowerCase();
   if (s.includes("public")) return "Public";
   return "Private";
 }
+
 
 // Map graduation rate to 0–1
 function normalizeGradRate(raw: number | null): number | null {
@@ -198,15 +208,20 @@ function gpaBandToScore(band: string): number | null {
   }
 }
 
+function nullIfNonPositive(value: number | null | undefined): number | null {
+  if (value == null) return null;
+  if (value <= 0) return null;
+  return value;
+}
 
 function scoreAcademic(inst: InstitutionFeatures, academic: AcademicProfile): number {
   const { satRW, satMath, gpaBand } = academic;
-  const {
-    sat_rw_25th: rw25,
-    sat_rw_75th: rw75,
-    sat_math_25th: m25,
-    sat_math_75th: m75,
-  } = inst;
+
+  // Treat 0 or negative as "no data"
+  const rw25 = nullIfNonPositive(inst.sat_rw_25th);
+  const rw75 = nullIfNonPositive(inst.sat_rw_75th);
+  const m25  = nullIfNonPositive(inst.sat_math_25th);
+  const m75  = nullIfNonPositive(inst.sat_math_75th);
 
   const gpaScore = gpaBandToScore(gpaBand); // 0.6–0.9 or null
 
@@ -216,13 +231,21 @@ function scoreAcademic(inst: InstitutionFeatures, academic: AcademicProfile): nu
     p25: number | null,
     p75: number | null,
   ): number | null {
-    if (score == null || p25 == null || p75 == null) return null;
+    // If we don't have valid percentile data, bail out
+    if (
+      score == null ||
+      p25 == null ||
+      p75 == null ||
+      p25 <= 0 ||
+      p75 <= 0
+    ) {
+      return null;
+    }
 
     let v: number;
 
     // Above 75% → great fit
     if (score >= p75) {
-      // max out at 1.0 no matter how far above
       const extra = (score - p75) / 50; // 0–1 when 50 points above
       v = 0.95 + 0.05 * clamp(extra, 0, 1); // 0.95–1.0
     } else {
@@ -264,9 +287,10 @@ function scoreAcademic(inst: InstitutionFeatures, academic: AcademicProfile): nu
     return Math.round(100 * clamp(gpaScore, 0, 1));
   }
 
-  // fallback
+  // fallback when everything is missing
   return 50;
 }
+
 
 function scoreFinancial(
   inst: InstitutionFeatures,
@@ -520,30 +544,15 @@ function buildTagsAndExplanation(
   const locParts: string[] = [];
   if (inst.state) locParts.push(inst.state);
   if (inst.country && inst.country !== inst.state) locParts.push(inst.country);
-  const locStr = locParts.join(", ");
-
-  const uniType = normalizeControl(inst.control).toLowerCase();
 
   const { satRW, satMath } = academic;
-  const {
-    sat_rw_25th,
-    sat_rw_75th,
-    sat_math_25th,
-    sat_math_75th,
-  } = inst;
 
-  if (
-    sat_rw_25th != null &&
-    sat_rw_75th != null &&
-    sat_math_25th != null &&
-    sat_math_75th != null
-  ) {
-    // after this point, TS knows these are numbers
-    const rw25 = sat_rw_25th;
-    const rw75 = sat_rw_75th;
-    const m25 = sat_math_25th;
-    const m75 = sat_math_75th;
+  const rw25 = nullIfNonPositive(inst.sat_rw_25th);
+  const rw75 = nullIfNonPositive(inst.sat_rw_75th);
+  const m25  = nullIfNonPositive(inst.sat_math_25th);
+  const m75  = nullIfNonPositive(inst.sat_math_75th);
 
+    if (rw25 != null && rw75 != null && m25 != null && m75 != null) {
     // School's typical ranges
     parts.push(
       `Typical SAT ranges for admitted students are about ${rw25}–${rw75} in Evidence-Based Reading & Writing and ${m25}–${m75} in Math.`,
@@ -725,7 +734,7 @@ function buildTagsAndExplanation(
       );
     } else {
       parts.push(
-        'Majority of students attending are national here.'
+        'Majority of students attending are natives.'
       )
     }
   }
@@ -775,6 +784,15 @@ export async function POST(req: NextRequest) {
   }
 
   const allInstitutions: InstitutionFeatures[] = await getAllInstitutionFeatures();
+  console.log(
+    "Sample controls:",
+    allInstitutions.slice(0, 10).map((inst) => ({
+      name: inst.name,
+      controlRaw: inst.control,
+      controlNorm: normalizeControl(inst.control as any),
+    })),
+  );
+
   const institutions = allInstitutions.filter((inst) => passesControlFilter(inst, payload.personal),);
 
   const weights = computeWeights(payload.personal);
