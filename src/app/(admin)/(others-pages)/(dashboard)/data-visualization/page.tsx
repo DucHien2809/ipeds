@@ -147,8 +147,6 @@ export default function DataVisualizationPage() {
           </tbody>
         </table>
       </div>
-
-      {/* Pagination */}
       <div className="flex items-center gap-3">
         <button
           className="border rounded px-3 py-1 disabled:opacity-50"

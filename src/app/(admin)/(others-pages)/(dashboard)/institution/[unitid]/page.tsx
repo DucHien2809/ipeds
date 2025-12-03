@@ -65,8 +65,6 @@ const hasData = (
 
   return allValues.some((v) => v != null && v !== 0);
 };
-
-// compute KPI current/previous/delta given an aligned data array
 function computeKpi(
   years: number[],
   arr: (number | null)[] | null | undefined,
@@ -135,7 +133,6 @@ export default function InstitutionPage() {
     44314, 45564, 45827, 47570, 49320
   ];
 
-  // Align to available years, trim if needed
   const avgPublicPlot =
     yearsCount <= avgPublicTuition.length
       ? avgPublicTuition.slice(0, yearsCount)
@@ -291,7 +288,6 @@ export default function InstitutionPage() {
         )
       : null;
 
-    // degree composition pie
     const degreePieDataByYear = useMemo(() => {
       if (
         !bs_1st ||
@@ -395,7 +391,6 @@ export default function InstitutionPage() {
         .filter(Boolean);
     }
 
-  // 3 time-series KPIs from last year vs previous
   const tuitionKpi = computeKpi(years, tuitionData);
   const gradKpi = computeKpi(years, gradData);
   const admitKpi = computeKpi(years, pctAdmitted);
@@ -590,12 +585,8 @@ export default function InstitutionPage() {
         </div>
       </div>
 
-
-
-      {/* ---------- CHART SECTION (unchanged, now below KPIs) ---------- */}
       {years.length ? (
         <ChartLayout leftWidth={0.6} baseHeight={360} gapRem={1}>
-          {/* Tuition */}
           <ChartLayout.Panel side="left" heightRatio={0.8}>
             {(height) =>
               years.length && hasData(tuitionData) ? (
@@ -623,7 +614,6 @@ export default function InstitutionPage() {
                           },
                         ]
                       : [
-                          // fallback if unknown control
                           { name: "Avg Public Tuition", data: avgPublicPlot },
                           { name: "Avg Private Tuition", data: avgPrivatePlot },
                         ]),

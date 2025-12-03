@@ -2,10 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-
-// ---------- Types ----------
-
+import {useRef, useState } from "react";
 type AcademicProfile = {
   satRW: number | null;
   satMath: number | null;
@@ -54,9 +51,9 @@ type UniversityRecommendation = {
   type: "Public" | "Private";
   estimatedCost: number;
   majorsHighlighted: string[];
-  fitScore: number;  // 0–100
+  fitScore: number;
   safetyBand: "Safety" | "Match" | "Reach";
-  tags: string[];    // e.g. ["High Research", "Affordable"]
+  tags: string[];
   breakdown: FitBreakdown;
   explanation: string;
 };
@@ -109,15 +106,11 @@ function CollapsibleCard({
     </div>
   );
 }
-
-// ---------- Main Page ----------
 function normalizeMajorLabel(label: string): string {
   return label
     .trim()
-    // drop leading/trailing brackets
     .replace(/^\[/, "")
     .replace(/\]$/, "")
-    // drop leading/trailing quotes
     .replace(/^['"]+/, "")
     .replace(/['"]+$/, "")
     .trim();
@@ -151,8 +144,6 @@ export default function RecommendationPage() {
     urbanity: "",
     researchIntensity: "",
   });
-
-  // Output state
   const [recommendations, setRecommendations] = useState<UniversityRecommendation[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -179,7 +170,6 @@ export default function RecommendationPage() {
       });
 
       if (!res.ok) {
-        // If the server returned an error code (e.g. 400/500)
         const text = await res.text().catch(() => "");
         throw new Error(
           `Server error (${res.status}): ${
@@ -192,7 +182,6 @@ export default function RecommendationPage() {
 
       setRecommendations(data.recommendations ?? []);
     } catch (e: any) {
-      // Network error, invalid JSON, or explicit throw above
       console.error("Recommendation error:", e);
       setError(
         e?.message || "Failed to get recommendations. Please try again.",
@@ -200,8 +189,6 @@ export default function RecommendationPage() {
       setRecommendations([]);
     } finally {
       setLoading(false);
-
-      // Scroll to results even on failure (so the user sees the error)
       if (resultsRef.current) {
         resultsRef.current.scrollIntoView({ behavior: "smooth" });
       }
@@ -716,8 +703,6 @@ export default function RecommendationPage() {
     </div>
   );
 }
-
-// ---------- Small subcomponent for breakdown pills ----------
 
 function BreakdownPill({
   label,

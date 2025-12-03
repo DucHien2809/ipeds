@@ -2,8 +2,6 @@
 import { readFile } from "fs/promises";
 import path from "path";
 import Papa from "papaparse";
-import { lookupNcesByInstName } from "./_ncesLookup";
-
 type InstitutionIndexRow = {
   unitid: number;
   name: string;
@@ -39,7 +37,6 @@ async function loadFeaturesJson(): Promise<InstitutionFeatures[]> {
     const raw = await readFile(file, "utf8");
     const parsed = JSON.parse(raw) as any[];
 
-    // load index so we can pull control / locale / state
     const index = await loadIndexJson();
     const indexByUnitid = new Map<number, InstitutionIndexRow>(
       index.map((row) => [row.unitid, row]),
@@ -49,16 +46,13 @@ async function loadFeaturesJson(): Promise<InstitutionFeatures[]> {
       const indexRow = indexByUnitid.get(row.unitid);
 
       return {
-        // base row from features JSON
         ...row,
 
-        // make sure these fields exist even if the JSON doesn’t have them
         country: row.country ?? "USA",
         state: row.state ?? indexRow?.state ?? "",
         control: row.control ?? indexRow?.control ?? "",
         locale: row.locale ?? indexRow?.locale ?? null,
 
-        // keep your SAT normalization
         sat_rw_25th:
           row.sat_rw_25th ?? row["25th_pct_sat_rw"] ?? null,
         sat_rw_75th:
@@ -77,20 +71,20 @@ async function loadFeaturesJson(): Promise<InstitutionFeatures[]> {
 }
 
 
-export type CsvRow = Record<string, string | number | null | undefined>; // is a string, with these types
+export type CsvRow = Record<string, string | number | null | undefined>;
 
 export type InstIndex = {unitid: number; name: string; availableYears: number[];};
 export type SeriesPoint = { year: number; value: number | null };
 export type VarSeries = { var: string; points: SeriesPoint[] };
 
 type DataStore = {
-  rows: CsvRow[];                             // all parsed rows
-  institutions: InstIndex[];                  // unique institutions
-  byInst: Map<number, CsvRow[]>;              // unitid -> rows
-  nameById: Map<number, string>;              // unitid -> institution string
-  idByName: Map<string, number>;              // institution string -> unitid
-  numericColumns: Set<string>;                // inferred numeric columns
-  yearsGlobal: number[];                      // union of all years
+  rows: CsvRow[];
+  institutions: InstIndex[];
+  byInst: Map<number, CsvRow[]>;
+  nameById: Map<number, string>;
+  idByName: Map<string, number>;
+  numericColumns: Set<string>;
+  yearsGlobal: number[];
 };
 
 export type InstitutionHeader = {
@@ -190,7 +184,6 @@ function toNumberOrNull(x: any): number | null {
 }
 
 function hashToInt(s: string): number {
-  // Deterministic 32-bit djb2 variant
   let h = 5381;
   for (let i = 0; i < s.length; i++) {
     h = ((h << 5) + h) + s.charCodeAt(i);
@@ -244,18 +237,16 @@ export async function loadData(): Promise<DataStore> {
     const rows0 = parsed.data;
     if (!rows0.length) throw new Error("CSV is empty or headers not found.");
 
-    const headers = Object.keys(rows0[0] as object); // Object.keys return the value of each key in a dict
+    const headers = Object.keys(rows0[0] as object);
 
     if (!headers.includes("institution") || !headers.includes("year")) {
       throw new Error("CSV must include 'institution' and 'year' columns.");
     }
 
-    // Infer numeric columns (everything except institution/year)
     const numericColumns = new Set<string>(
       headers.filter(isLikelyNumericHeader)
     );
 
-    // Coerce types and normalize
     const rows: CsvRow[] = rows0.map((r) => {
       const out: CsvRow = {};
       for (const k of headers) {
@@ -272,7 +263,6 @@ export async function loadData(): Promise<DataStore> {
       return out;
     });
 
-    // Build institution indices
     const idByName = new Map<string, number>();
     const nameById = new Map<number, string>();
     const rowsById = new Map<number, CsvRow[]>();
@@ -289,8 +279,6 @@ export async function loadData(): Promise<DataStore> {
       }
       rowsById.get(uid)!.push(row);
     }
-
-    // Build institution list with available years
     const institutions: InstIndex[] = [];
     const yearsGlobalSet = new Set<number>();
     for (const [uid, arr] of rowsById.entries()) {
@@ -509,13 +497,11 @@ export function getInstitutionFeature(header: InstitutionHeader) {
   const allKeys = Object.keys(row_copy[0]);
   const feature_header = allKeys.filter((k) => isLikelyNumericHeader(k));
 
-  // init empty numeric features
   const features: Record<string, (number | null)[]> = {};
   for (const f of feature_header) {
     features[f] = [];
   }
 
-  // fill numeric arrays
   for (const row of row_copy) {
     for (const f of feature_header) {
       const value = (row as any)[f];
@@ -531,7 +517,6 @@ export function getInstitutionFeature(header: InstitutionHeader) {
     }
   }
 
-  // ------- NEW: research summary from latest row -------
   const latestRow = row_copy[row_copy.length - 1];
 
   const getNum = (key: string): number | null => {
@@ -546,9 +531,7 @@ export function getInstitutionFeature(header: InstitutionHeader) {
     let s = String(raw).trim();
     if (!s) return null;
 
-    // normalize top_concepts if stored like ["Physics","CS"]
     if (key === "top_concepts") {
-      // try JSON parse first
       try {
         const parsed = JSON.parse(s);
         if (Array.isArray(parsed)) {
@@ -558,7 +541,6 @@ export function getInstitutionFeature(header: InstitutionHeader) {
             .join(", ");
         }
       } catch {
-        // fallback: strip brackets & quotes, split by comma
         if (s.startsWith("[") && s.endsWith("]")) {
           s = s.slice(1, -1);
         }
@@ -614,7 +596,6 @@ export async function getInstitutionSeries(unitid: number, varList: string[], ye
 
   const series: VarSeries[] = varList.map((v) => {
     if (!ds.numericColumns.has(v)) {
-      // non-numeric column requested → empty points
       return { var: v, points: [] };
     }
     const points = rows
@@ -635,8 +616,6 @@ export async function getInstitutionSeries(unitid: number, varList: string[], ye
 export async function getAnalyticsSummary() {
   const ds = await loadData();
   const institutions = ds.institutions.length;
-
-  // coverage by year = number of institutions having at least one row in that year
   const coverage = ds.yearsGlobal.map((y) => {
     const covered = new Set<number>();
     for (const [uid, rows] of ds.byInst.entries()) {
@@ -647,7 +626,7 @@ export async function getAnalyticsSummary() {
 
   return {
     institutions,
-    by_sector: [], // CSV lacks these; can be added later when available
+    by_sector: [],
     by_state: [],
     years: { min: ds.yearsGlobal[0] ?? null, max: ds.yearsGlobal.at(-1) ?? null },
     coverage,

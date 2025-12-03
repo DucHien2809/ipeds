@@ -45,16 +45,12 @@ type InstBundle = {
   features: Record<string, (number | null)[]>;
 };
 
-// simple numeric hasData
 const hasData = (arr: (number | null)[] | null | undefined) =>
   !!arr && arr.some((v) => v != null);
 
 const zeroToNull = (arr: (number | null)[] | null | undefined) =>
   arr ? arr.map((v) => (v === 0 ? null : v)) : null;
 
-// ---------- helper to build multi-inst aligned series ----------
-
-// getSeries: given a bundle, return the array for that variable (aligned to bundle.years)
 function buildMultiVarSeries(
   bundles: InstBundle[],
   getSeries: (b: InstBundle) => (number | null)[] | null | undefined,
@@ -156,7 +152,6 @@ export default function ComparingViewClient() {
       .finally(() => setLoading(false));
   }, [idsParam]);
 
-  // ---------- multi-series builders for each metric ----------
 
   const tuitionMulti = useMemo(
     () =>
@@ -182,7 +177,6 @@ export default function ComparingViewClient() {
     [bundles],
   );
 
-  // gender: just compare female share (keeps chart readable)
   const femaleMulti = useMemo(
     () =>
       buildMultiVarSeries(
@@ -249,8 +243,6 @@ export default function ComparingViewClient() {
       ),
     [bundles],
   );
-
-  // admissions inputs per institution (derived, then combined)
   const applicantsMulti = useMemo(
     () =>
       buildMultiVarSeries(
@@ -331,7 +323,7 @@ export default function ComparingViewClient() {
   }, [applicantsMulti, admittedMulti, enrolledMulti]);
 
   const satBoxByYear = useMemo(() => {
-    const years = satTotal25Multi.years; // already aligned with 75th
+    const years = satTotal25Multi.years;
     const dataByYear: Record<
       string,
       { categories: (string | number)[]; series: any[] }
@@ -448,7 +440,7 @@ export default function ComparingViewClient() {
         if (points.length) {
           series.push({
             name: b.name,
-            color: instColorMap[b.name], // <– per-institution color
+            color: instColorMap[b.name],
             data: points,
           });
         }
@@ -528,8 +520,6 @@ export default function ComparingViewClient() {
     return { years, dataByYear };
   }, [applicantsMulti, admittedMulti, enrolledMulti, bundles]);
 
-  // ---------- early returns ----------
-
   if (!unitidStrings.length) {
     return (
       <div className="p-6 text-sm text-gray-600">
@@ -605,8 +595,6 @@ export default function ComparingViewClient() {
               )
             }
           </ChartLayout.Panel>
-
-          {/* Enrollment comparison */}
           <ChartLayout.Panel side="right" heightRatio={0.7}>
             {(height) =>
               hasData(enrollMulti.series.flatMap((s) => s.data)) ? (
@@ -634,7 +622,6 @@ export default function ComparingViewClient() {
             }
           </ChartLayout.Panel>
 
-          {/* Graduation rate comparison */}
           <ChartLayout.Panel side="right" heightRatio={0.8}>
             {(height) =>
               hasData(gradMulti.series.flatMap((s) => s.data)) ? (
@@ -649,7 +636,6 @@ export default function ComparingViewClient() {
                   )}
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
-                    // values assumed 0–1, show percentage
                     return `${(val * 100).toFixed(1)}%`;
                   }}
                 />
@@ -661,7 +647,6 @@ export default function ComparingViewClient() {
             }
           </ChartLayout.Panel>
 
-          {/* SAT comparison */}
           <ChartLayout.Panel side="right" heightRatio={0.7}>
             {(height) => {
               const hasSat =
@@ -680,13 +665,13 @@ export default function ComparingViewClient() {
                 <ApexChart
                   type="boxPlot"
                   title="SAT Distribution by Institution"
-                  categories={[]} // overridden by dataByYear
-                  series={[]}      // overridden by dataByYear
+                  categories={[]}
+                  series={[]}
                   height={height}
                   yearOptions={satBoxByYear.years}
                   hideLegend={true}
                   dataByYear={satBoxByYear.dataByYear}
-                  hideXAxisLabels   // still hiding x-axis labels
+                  hideXAxisLabels
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -698,7 +683,6 @@ export default function ComparingViewClient() {
             }}
           </ChartLayout.Panel>
 
-          {/* ACT comparison*/}
           <ChartLayout.Panel side="right" heightRatio={0.7}>
             {(height) => {
               const hasAct =
@@ -723,7 +707,7 @@ export default function ComparingViewClient() {
                   yearOptions={actBoxByYear.years}
                   hideLegend={true}
                   dataByYear={actBoxByYear.dataByYear}
-                  hideXAxisLabels   // you can set this to false if you want "Composite"/"English" visible
+                  hideXAxisLabels
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -735,7 +719,6 @@ export default function ComparingViewClient() {
             }}
           </ChartLayout.Panel>
 
-          {/* Gender comparison (Female %) */}
           <ChartLayout.Panel side="left" heightRatio={0.8}>
             {(height) =>
               hasData(femaleMulti.series.flatMap((s) => s.data)) ? (
@@ -761,7 +744,6 @@ export default function ComparingViewClient() {
             }
           </ChartLayout.Panel>
 
-          {/* Admissions comparison */}
           <ChartLayout.Panel side="left" heightRatio={1}>
             {(height) => {
               const hasAdmissions =
@@ -772,11 +754,12 @@ export default function ComparingViewClient() {
                 <ApexChart
                   type="bar"
                   title="Admissions Data by Year"
-                  categories={[]} // overridden
-                  series={[]} // overridden
+                  categories={[]}
+                  series={[]}
                   height={height}
                   yearOptions={admissionsByYear.years}
                   dataByYear={admissionsByYear.dataByYear}
+                  truncateCategoryLabels
                   stacked={false}
                   showZeroLine
                   colors={["#2563EB", "#F97316", "#16A34A"]}

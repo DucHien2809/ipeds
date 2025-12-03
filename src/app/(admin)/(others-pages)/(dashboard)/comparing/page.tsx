@@ -34,10 +34,8 @@ export default function ComparingPage() {
     );
   };
 
-  // NEW: search by id + query, can be called from onChange
   const handleSearch = async (boxId: number, rawQuery: string) => {
     const query = rawQuery.trim();
-    // very short query: just clear results, do not spam API
     if (query.length < 2) {
       updateBox(boxId, { results: [], loading: false, error: null });
       return;
@@ -76,7 +74,7 @@ export default function ComparingPage() {
     updateBox(boxId, {
       selected: inst,
       results: [],
-      query: inst.name, // show chosen name in input
+      query: inst.name,
       error: null,
     });
   };
@@ -125,15 +123,12 @@ export default function ComparingPage() {
                 value={box.query}
                 onChange={(e) => {
                   const q = e.target.value;
-                  // update the query immediately
                   updateBox(box.id, { query: q, error: null });
-                  // trigger search-as-you-type
                   handleSearch(box.id, q);
                 }}
                 placeholder="Search institution by name…"
                 className="flex-1 rounded border px-3 py-2 text-sm"
               />
-              {/* Button kept as optional manual refresh; can be removed if desired */}
               <button
                 type="button"
                 onClick={() => handleSearch(box.id, box.query)}
@@ -159,8 +154,6 @@ export default function ComparingPage() {
             {box.error && (
               <div className="text-xs text-red-600">{box.error}</div>
             )}
-
-            {/* This dropdown now appears while typing, as soon as results arrive */}
             {box.results.length > 0 && (
               <div className="mt-2 rounded border bg-gray-50 max-h-60 overflow-y-auto">
                 {box.results.map((inst) => (

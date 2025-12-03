@@ -65,8 +65,6 @@ type RecommendationResponse = {
   recommendations: UniversityRecommendation[];
 };
 
-// ---------- Utility helpers ----------
-
 function clamp(x: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, x));
 }
@@ -76,7 +74,6 @@ function roundTo(x: number, decimals: number): number {
   return Math.round(x * factor) / factor;
 }
 
-// Map CSV string control → "Public" | "Private"
 function normalizeControl(
   raw: string | number | null | undefined,
 ): "Public" | "Private" {
@@ -93,7 +90,6 @@ function normalizeControl(
 }
 
 
-// Map graduation rate to 0–1
 function normalizeGradRate(raw: number | null): number | null {
   if (raw == null || Number.isNaN(raw)) return null;
   if (raw > 1.0001) return clamp(raw / 100, 0, 1);
@@ -103,22 +99,18 @@ function normalizeGradRate(raw: number | null): number | null {
 function normalizeMajorLabel(label: string): string {
   return label
     .trim()
-    // drop leading/trailing brackets
     .replace(/^\[/, "")
     .replace(/\]$/, "")
-    // drop leading/trailing quotes
     .replace(/^['"]+/, "")
     .replace(/['"]+$/, "")
-    // remove ALL quotes (single or double)
     .replace(/['"]/g, "")
     .trim();
 }
 
 
 function normalizeResearchScore(hIndex: number | null): number {
-  if (hIndex == null || isNaN(hIndex) || hIndex <= 0) return 0.3; // safer fallback
+  if (hIndex == null || isNaN(hIndex) || hIndex <= 0) return 0.3;
   
-  // log scale: maps 10 → low, 40–80 → medium, 150+ → high
   const score = Math.log10(hIndex + 1) / Math.log10(200 + 1);
   return clamp(score, 0, 1);
 }
@@ -127,25 +119,21 @@ function passesControlFilter(
   inst: InstitutionFeatures,
   personal: PersonalPreferences,
 ): boolean {
-  const ct = normalizeControl(inst.control); // "Public" | "Private"
+  const ct = normalizeControl(inst.control);
 
   const wantPublic = personal.publicPreferred;
   const wantPrivate = personal.privatePreferred;
 
-  // Case 1: both boxes ticked → no filter
   if (wantPublic && wantPrivate) return true;
 
-  // Case 2: public only
   if (wantPublic && !wantPrivate) return ct === "Public";
 
-  // Case 3: private only
   if (!wantPublic && wantPrivate) return ct === "Private";
 
   return true;
 }
 
 
-// Fuzzy match major vs top_concepts
 function topicMatch(intended: string, concepts: string[] | null): number {
   if (!intended) return 0.5;
   if (!concepts || !concepts.length) return 0.3;
@@ -156,24 +144,21 @@ function topicMatch(intended: string, concepts: string[] | null): number {
 
 function normalizeAdmissionRate(raw: number | null | undefined): number | null {
   if (raw == null || Number.isNaN(raw)) return null;
-  const val = raw > 1.0001 ? raw / 100 : raw; // handle 0–100 or 0–1
+  const val = raw > 1.0001 ? raw / 100 : raw;
   return clamp(val, 0, 1);
 }
 
 
 function scorePrestige(inst: InstitutionFeatures): number {
-  // 0–1 pieces
   const grad = normalizeGradRate(inst.graduation_rate_pct) ?? 0.5;
   const research = normalizeResearchScore(inst.h_index);
   const admit = normalizeAdmissionRate(inst.total_percent_admitted);
 
-  // Selectivity: lower admit rate → higher prestige
   let selectivity = 0.5;
   if (admit != null) {
-    selectivity = 1 - admit; // 5% admit → 0.95, 50% → 0.5, etc.
+    selectivity = 1 - admit;
   }
 
-  // Combine: tweak weights to taste
   const raw =
     0.4 * selectivity +
     0.3 * research +
@@ -190,7 +175,6 @@ function inferLocaleCategory(
   const n = typeof locale === "number" ? locale : parseInt(locale, 10);
   if (!Number.isFinite(n)) return null;
 
-  // Standard-ish IPEDS mapping
   if (n >= 11 && n <= 13) return "urban";
   if (n >= 21 && n <= 23) return "suburban";
   if ((n >= 31 && n <= 33) || (n >= 41 && n <= 43)) return "rural";
@@ -203,20 +187,17 @@ function computeAidGenerosity(inst: InstitutionFeatures): number {
   const avg = inst.avg_amount_awarded_aid;
   const tuition = inst.tuition_fee;
 
-  // Start neutral
   let score = 0.5;
 
-  // How many students get aid?
   if (typeof pct === "number") {
-    const p = clamp(pct <= 1.0001 ? pct : pct / 100, 0, 1); // handle 0–1 or 0–100
+    const p = clamp(pct <= 1.0001 ? pct : pct / 100, 0, 1);
     if (p >= 0.8) score += 0.2;
     else if (p >= 0.5) score += 0.1;
     else if (p < 0.2) score -= 0.1;
   }
 
-  // How big is the average award compared to tuition?
   if (avg != null && tuition != null && tuition > 0) {
-    const ratio = clamp(avg / tuition, 0, 1); // 0 = tiny, 1 = covers tuition
+    const ratio = clamp(avg / tuition, 0, 1);
     if (ratio >= 0.6) score += 0.2;
     else if (ratio >= 0.3) score += 0.1;
     else if (ratio < 0.1) score -= 0.1;
@@ -228,13 +209,13 @@ function computeAidGenerosity(inst: InstitutionFeatures): number {
 function gpaBandToScore(band: string): number | null {
   switch (band) {
     case "3.5-4.0":
-      return 0.9;   // strong
+      return 0.9;
     case "3.0-3.5":
-      return 0.75;  // solid
+      return 0.75;
     case "<3.0":
-      return 0.6;   // lower band but not terrible
+      return 0.6;
     default:
-      return null;  // no GPA given
+      return null;
   }
 }
 
@@ -247,21 +228,18 @@ function nullIfNonPositive(value: number | null | undefined): number | null {
 function scoreAcademic(inst: InstitutionFeatures, academic: AcademicProfile): number {
   const { satRW, satMath, gpaBand } = academic;
 
-  // Treat 0 or negative as "no data"
   const rw25 = nullIfNonPositive(inst.sat_rw_25th);
   const rw75 = nullIfNonPositive(inst.sat_rw_75th);
   const m25  = nullIfNonPositive(inst.sat_math_25th);
   const m75  = nullIfNonPositive(inst.sat_math_75th);
 
-  const gpaScore = gpaBandToScore(gpaBand); // 0.6–0.9 or null
+  const gpaScore = gpaBandToScore(gpaBand);
 
-  // --- Helper: percentile position ---
   function satSectionScore(
     score: number | null,
     p25: number | null,
     p75: number | null,
   ): number | null {
-    // If we don't have valid percentile data, bail out
     if (
       score == null ||
       p25 == null ||
@@ -274,38 +252,34 @@ function scoreAcademic(inst: InstitutionFeatures, academic: AcademicProfile): nu
 
     let v: number;
 
-    // Above 75% → great fit
     if (score >= p75) {
-      const extra = (score - p75) / 50; // 0–1 when 50 points above
-      v = 0.95 + 0.05 * clamp(extra, 0, 1); // 0.95–1.0
+      const extra = (score - p75) / 50;
+      v = 0.95 + 0.05 * clamp(extra, 0, 1);
     } else {
       const mid = (p25 + p75) / 2;
 
       if (score >= mid) {
         const t = (score - mid) / (p75 - mid);
-        v = 0.85 + 0.10 * t; // 0.85 → 0.95
+        v = 0.85 + 0.10 * t;
       } else if (score >= p25) {
         const t = (score - p25) / (mid - p25);
-        v = 0.70 + 0.15 * t; // 0.70 → 0.85
+        v = 0.70 + 0.15 * t;
       } else {
         const t = Math.max((score - (p25 - 150)) / 150, 0);
-        v = 0.30 + 0.40 * t; // 0.30 → 0.70
+        v = 0.30 + 0.40 * t;
       }
     }
 
     return clamp(v, 0, 1);
   }
 
-  // Compute section scores
   const rRW = satSectionScore(satRW, rw25, rw75);
   const rM  = satSectionScore(satMath, m25, m75);
 
-  // Combine SAT sections — if both exist, average; else use one
   let rSAT: number | null = null;
   if (rRW != null && rM != null) rSAT = (rRW + rM) / 2;
   else rSAT = rRW ?? rM;
 
-  // Combine SAT + GPA logic
   if (rSAT != null && gpaScore != null) {
     const combined = clamp(0.65 * rSAT + 0.35 * gpaScore, 0, 1);
     return Math.round(100 * combined);
@@ -317,7 +291,6 @@ function scoreAcademic(inst: InstitutionFeatures, academic: AcademicProfile): nu
     return Math.round(100 * clamp(gpaScore, 0, 1));
   }
 
-  // fallback when everything is missing
   return 50;
 }
 
@@ -331,33 +304,29 @@ function scoreFinancial(
   const { budgetPerYear, maxTuition } = financial;
 
   if (tuition_fee == null || tuition_fee <= 0 || budgetPerYear <= 0) {
-    return 60; // neutral if we have no data
+    return 60;
   }
 
-  // HARD-ish RULES: based purely on sticker price
   if (maxTuition != null && tuition_fee > maxTuition) {
-    return 0; // completely over stated max
+    return 0;
   }
   if (tuition_fee > 2 * budgetPerYear) {
-    return 5; // way beyond budget → basically impossible
+    return 5;
   }
 
-  // BASE SCORE from sticker price vs budget
   let base: number;
   if (tuition_fee <= budgetPerYear) {
     const ratio = clamp(tuition_fee / budgetPerYear, 0, 1);
-    base = 80 + 20 * (1 - ratio); // 80–100 if at/under budget
+    base = 80 + 20 * (1 - ratio);
   } else {
     const ratio = (tuition_fee - budgetPerYear) / budgetPerYear;
-    const r = Math.exp(-ratio); // quickly decays
-    base = 100 * clamp(r, 0, 1); // above budget → 0–80
+    const r = Math.exp(-ratio);
+    base = 100 * clamp(r, 0, 1);
   }
 
-  // SMALL adjustment for aid generosity, but never huge
-  const generosity = computeAidGenerosity(inst); // 0–1
+  const generosity = computeAidGenerosity(inst);
   const aidImportance = clamp(personal.aidImportance / 10, 0, 1);
 
-  // at most ±10% change, even if they care a lot about aid
   const factor = 1 + (generosity - 0.5) * 0.2 * aidImportance;
   const adjusted = base * factor;
 
@@ -366,7 +335,7 @@ function scoreFinancial(
 
 function scoreHousing(inst: InstitutionFeatures, financial: FinancialProfile): number {
   const pref = financial.housing;
-  if (!pref) return 0.5; // neutral if no preference
+  if (!pref) return 0.5;
 
   let hasPreferred = false;
 
@@ -375,19 +344,16 @@ function scoreHousing(inst: InstitutionFeatures, financial: FinancialProfile): n
   } else if (pref === "off-campus") {
     hasPreferred = inst.food_housing_off_campus != null || inst.other_expenses_off_campus != null;
   } else if (pref === "family") {
-    // commuting / with family → we at least want that cost line present
     hasPreferred = inst.other_expenses_off_campus_family != null;
   }
 
-  // 1 = clearly supports the housing style they want, 0.4 = not really modeled
   return hasPreferred ? 1.0 : 0.4;
 }
 
 function scoreDiversity(inst: InstitutionFeatures, personal: PersonalPreferences): number {
   const importance = clamp(personal.diversityImportance / 10, 0, 1);
-  if (importance === 0) return 0.5; // user does not care → neutral
+  if (importance === 0) return 0.5;
 
-  // Base on international student share
   let base = 0.5;
   const intl = inst.international_student_percent;
   if (typeof intl === "number") {
@@ -398,13 +364,10 @@ function scoreDiversity(inst: InstitutionFeatures, personal: PersonalPreferences
     else base = 0.3;
   }
 
-  // Slight bump if in an urban locale (tend to be more diverse / connected)
   const locCategory = inferLocaleCategory(inst.locale);
   if (locCategory === "urban") {
     base = clamp(base + 0.05, 0, 1);
   }
-
-  // Pull towards neutral when diversityImportance is moderate
   return importance * base + (1 - importance) * 0.5;
 }
 
@@ -420,29 +383,25 @@ function scoreCampus(
   personal: PersonalPreferences,
   financial: FinancialProfile,
 ): number {
-  // --------- Size match (0–1) ----------
   const sizePref = clamp(personal.campusSizePreference, 0, 10) / 10;
   const N = inst.total_enrollment;
 
-  let sizeScore = 0.5; // neutral fallback
+  let sizeScore = 0.5;
   if (N && N > 0) {
-    const a = Math.log(1 + 100);      // small campus lower bound
-    const b = Math.log(1 + 100000);   // large campus upper bound
-    const s = clamp((Math.log(1 + N) - a) / (b - a), 0, 1); // 0–1 size scale
-    sizeScore = 1 - Math.abs(s - sizePref); // closer to preference → higher
+    const a = Math.log(1 + 100);
+    const b = Math.log(1 + 100000);
+    const s = clamp((Math.log(1 + N) - a) / (b - a), 0, 1);
+    sizeScore = 1 - Math.abs(s - sizePref);
   }
 
-  // --------- Housing & diversity ----------
-  const housingScore = scoreHousing(inst, financial);       // 0–1
-  const diversityScore = scoreDiversity(inst, personal);    // 0–1
+  const housingScore = scoreHousing(inst, financial);
+  const diversityScore = scoreDiversity(inst, personal);
 
-  // Blend: size has the biggest contribution
   let r =
     0.55 * sizeScore +
     0.15 * housingScore +
     0.30 * diversityScore;
 
-  // Mild penalties if type preference conflicts
   const ct = normalizeControl(inst.control);
   if (!personal.publicPreferred && ct === "Public") r -= 0.15;
   if (!personal.privatePreferred && ct === "Private") r -= 0.15;
@@ -456,13 +415,11 @@ function scoreResearch(
 ): number {
   const rInt = normalizeResearchScore(inst.h_index);
   const tMatch = topicMatch(academic.intendedMajor, inst.top_concepts);
-  const r = 0.6 * rInt + 0.4 * tMatch; // in [0,1]
+  const r = 0.6 * rInt + 0.4 * tMatch;
   return 100 * clamp(r, 0, 1);
 }
 
-// Compute weights from personal preferences
 function computeWeights(personal: PersonalPreferences) {
-  // Convert user sliders (0–10) to 0–1 multipliers
   const I_afford = clamp(personal.affordabilityImportance / 10, 0, 1);
   const I_research = clamp(personal.researchImportance / 10, 0, 1);
   const I_grad = clamp(personal.gradRateImportance / 10, 0, 1);
@@ -478,15 +435,12 @@ function computeWeights(personal: PersonalPreferences) {
   let w_research = 0.10;
   let w_prestige = 0.10;
 
-  // --- Adjust based on user preferences (small modulations)
   w_fin += 0.10 * I_afford + 0.05 * I_aid;        
   w_research += 0.10 * I_research;  
   w_grad += 0.05 * I_grad;
   w_campus += 0.05 * I_campus + 0.05 * I_div;
   w_prestige += 0.20 * I_prestige;
 
-
-  // Normalize to sum = 1
   const sum = w_acad + w_fin + w_grad + w_campus + w_research + w_prestige;
 
   return {
@@ -498,8 +452,6 @@ function computeWeights(personal: PersonalPreferences) {
     prestige: w_prestige / sum,
   };
 }
-
-// Build explanation + tags
 function buildTagsAndExplanation(
   inst: InstitutionFeatures,
   breakdown: FitBreakdown,
@@ -516,14 +468,10 @@ function buildTagsAndExplanation(
     researchMatch,
     prestige
   } = breakdown;
-
-  // ---------- 1) Safety / Match / Reach (still from academicFit) ----------
   let safety: "Safety" | "Match" | "Reach";
   if (academicFit >= 80) safety = "Safety";
   else if (academicFit >= 60) safety = "Match";
   else safety = "Reach";
-
-  // ---------- 2) Tags (mix of inst + breakdown) ----------
   const tags: string[] = [];
 
   // Academic tag
@@ -550,7 +498,6 @@ function buildTagsAndExplanation(
   if (gradSuccess >= 80) tags.push("High Graduation Rate");
   if (researchMatch >= 80) tags.push("High Research");
 
-  // Campus size tags using inst.total_enrollment
   if (inst.total_enrollment != null) {
     if (inst.total_enrollment < 5000) tags.push("Small Campus");
     else if (inst.total_enrollment < 15000) tags.push("Medium Campus");
@@ -573,10 +520,8 @@ function buildTagsAndExplanation(
     tags.push("Strong for Your Major");
   }
 
-  // Type
   tags.push(`Type: ${normalizeControl(inst.control)}`);
 
-  // ---------- 3) Explanation based on InstitutionFeatures ----------
   const parts: string[] = [];
 
   // Location + type
@@ -592,12 +537,10 @@ function buildTagsAndExplanation(
   const m75  = nullIfNonPositive(inst.sat_math_75th);
 
     if (rw25 != null && rw75 != null && m25 != null && m75 != null) {
-    // School's typical ranges
     parts.push(
       `Typical SAT ranges for admitted students are about ${rw25}–${rw75} in Evidence-Based Reading & Writing and ${m25}–${m75} in Math.`,
     );
 
-    // Helper to describe how a score compares to a range
     const describePosition = (score: number, p25: number, p75: number) => {
       if (score >= p75) return "above the typical range";
       if (score >= p25 && score < p75) return "within the typical range";
@@ -678,15 +621,12 @@ function buildTagsAndExplanation(
     }
   }
 
-  // Financial aid & scholarships
-    // Financial aid & scholarships
   const aidImportance_2 = clamp(personal.aidImportance / 10, 0, 1);
   const pctAid = inst.pct_awarded_aid;
   const numAid = inst.num_awarded_aid;
   const avgAid = inst.avg_amount_awarded_aid;
 
   if (aidImportance_2 > 0) {
-    // user cares at least a bit
     const details: string[] = [];
 
     if (pctAid != null) {
@@ -778,7 +718,6 @@ function buildTagsAndExplanation(
     }
   }
 
-  // Research & majors
   const researchScore = normalizeResearchScore(inst.h_index);
   if (inst.top_concepts && inst.top_concepts.length > 0) {
     const majorsHighlighted = normalizeMajorLabel(
@@ -809,8 +748,6 @@ function buildTagsAndExplanation(
   return { safetyBand: safety, tags, explanation };
 }
 
-// ---------- Main handler ----------
-
 export async function POST(req: NextRequest) {
   let payload: RecommendationRequest;
   try {
@@ -840,7 +777,6 @@ export async function POST(req: NextRequest) {
     const academicFit = scoreAcademic(inst, payload.academic);
     const financialFit = scoreFinancial(inst, payload.financial, payload.personal);
 
-    // Filter out financially impossible schools
     if (roundTo(financialFit, 1) < 10) return null;
     const gradSuccess = scoreGraduation(inst);
     const campusMatch = scoreCampus(inst, payload.personal, payload.financial);
@@ -896,7 +832,6 @@ export async function POST(req: NextRequest) {
     } satisfies UniversityRecommendation;
   });
 
-  // Now filter nulls with a type guard
   const recommendations = rawRecs.filter(
     (r): r is UniversityRecommendation => r !== null
   );
