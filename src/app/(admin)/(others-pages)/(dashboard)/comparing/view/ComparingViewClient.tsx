@@ -186,63 +186,6 @@ export default function ComparingViewClient() {
     [bundles],
   );
 
-  const satTotal25Multi = useMemo(
-    () =>
-      buildMultiVarSeries(bundles, (b) => {
-        const m25 = zeroToNull(b.features["25th_pct_sat_math"]);
-        const rw25 = zeroToNull(b.features["25th_pct_sat_rw"]);
-        if (!m25 || !rw25) return null;
-
-        return m25.map((m, i) =>
-          m == null || rw25[i] == null ? null : m + (rw25[i] as number),
-        );
-      }),
-    [bundles],
-  );
-
-  const satTotal75Multi = useMemo(
-    () =>
-      buildMultiVarSeries(bundles, (b) => {
-        const m75 = zeroToNull(b.features["75th_pct_sat_math"]);
-        const rw75 = zeroToNull(b.features["75th_pct_sat_rw"]);
-        if (!m75 || !rw75) return null;
-
-        return m75.map((m, i) =>
-          m == null || rw75[i] == null ? null : m + (rw75[i] as number),
-        );
-      }),
-    [bundles],
-  );
-
-  // ACT multi chart
-  const actComp25Multi = useMemo(
-    () =>
-      buildMultiVarSeries(bundles, (b) =>
-        zeroToNull(b.features["25th_pct_act_comp"]),
-      ),
-    [bundles],
-  );
-  const actComp75Multi = useMemo(
-    () =>
-      buildMultiVarSeries(bundles, (b) =>
-        zeroToNull(b.features["75th_pct_act_comp"]),
-      ),
-    [bundles],
-  );
-  const actEng25Multi = useMemo(
-    () =>
-      buildMultiVarSeries(bundles, (b) =>
-        zeroToNull(b.features["25th_pct_act_eng"]),
-      ),
-    [bundles],
-  );
-  const actEng75Multi = useMemo(
-    () =>
-      buildMultiVarSeries(bundles, (b) =>
-        zeroToNull(b.features["75th_pct_act_eng"]),
-      ),
-    [bundles],
-  );
   const applicantsMulti = useMemo(
     () =>
       buildMultiVarSeries(
@@ -323,25 +266,42 @@ export default function ComparingViewClient() {
   }, [applicantsMulti, admittedMulti, enrolledMulti]);
 
   const satBoxByYear = useMemo(() => {
-    const years = satTotal25Multi.years;
-    const dataByYear: Record<
-      string,
-      { categories: (string | number)[]; series: any[] }
-    > = {};
+    if (!bundles.length) {
+      return { years: [], dataByYear: {} as Record<string, { categories: (string | number)[]; series: any[] }> };
+    }
 
-    years.forEach((year, yearIdx) => {
+    // assume each bundle has the same years array
+    const years = bundles[0].years ?? [];
+    const dataByYear: Record<string, { categories: (string | number)[]; series: any[] }> = {};
+
+    years.forEach((year, idx) => {
       const series: any[] = [];
 
-      bundles.forEach((b, instIdx) => {
-        const v25 =
-          satTotal25Multi.series[instIdx]?.data[yearIdx] ?? null;
-        const v75 =
-          satTotal75Multi.series[instIdx]?.data[yearIdx] ?? null;
+      bundles.forEach((b) => {
+        const rw25Arr = zeroToNull(b.features["25th_pct_sat_rw"]);
+        const rw75Arr = zeroToNull(b.features["75th_pct_sat_rw"]);
+        const m25Arr = zeroToNull(b.features["25th_pct_sat_math"]);
+        const m75Arr = zeroToNull(b.features["75th_pct_sat_math"]);
 
-        if (v25 == null || v75 == null) return;
+        if (!rw25Arr || !rw75Arr || !m25Arr || !m75Arr) return;
 
-        const q1 = v25 as number;
-        const q3 = v75 as number;
+        const v25rw = rw25Arr[idx] ?? null;
+        const v75rw = rw75Arr[idx] ?? null;
+        const v25m = m25Arr[idx] ?? null;
+        const v75m = m75Arr[idx] ?? null;
+
+        if (
+          v25rw == null ||
+          v75rw == null ||
+          v25m == null ||
+          v75m == null
+        ) {
+          return;
+        }
+
+        // total SAT = RW + Math
+        const q1 = (v25rw as number) + (v25m as number);
+        const q3 = (v75rw as number) + (v75m as number);
         const median = (q1 + q3) / 2;
         const iqr = q3 - q1;
         const min = Math.max(0, q1 - 1.5 * iqr);
@@ -349,7 +309,7 @@ export default function ComparingViewClient() {
 
         series.push({
           name: b.name,
-          color: instColorMap[b.name], // <– per-institution color
+          color: instColorMap[b.name],
           data: [
             {
               x: "SAT Total",
@@ -368,73 +328,54 @@ export default function ComparingViewClient() {
     });
 
     return { years, dataByYear };
-  }, [satTotal25Multi, satTotal75Multi, bundles, instColorMap]);
+  }, [bundles, instColorMap]);
+
 
   const actBoxByYear = useMemo(() => {
-    const yearSet = new Set<number>();
-    actComp25Multi.years.forEach((y) => yearSet.add(y));
-    actComp75Multi.years.forEach((y) => yearSet.add(y));
-    actEng25Multi.years.forEach((y) => yearSet.add(y));
-    actEng75Multi.years.forEach((y) => yearSet.add(y));
+    if (!bundles.length) {
+      return { years: [], dataByYear: {} as Record<string, { categories: (string | number)[]; series: any[] }> };
+    }
 
-    const years = Array.from(yearSet).sort((a, b) => a - b);
-    const dataByYear: Record<
-      string,
-      { categories: (string | number)[]; series: any[] }
-    > = {};
+    const years = bundles[0].years ?? [];
+    const dataByYear: Record<string, { categories: (string | number)[]; series: any[] }> = {};
 
-    years.forEach((year) => {
-      const idxC25 = actComp25Multi.years.indexOf(year);
-      const idxC75 = actComp75Multi.years.indexOf(year);
-      const idxE25 = actEng25Multi.years.indexOf(year);
-      const idxE75 = actEng75Multi.years.indexOf(year);
-
+    years.forEach((year, idx) => {
       const series: any[] = [];
 
-      bundles.forEach((b, instIdx) => {
-        const points: {
-          x: string;
-          y: [number, number, number, number, number];
-        }[] = [];
+      bundles.forEach((b) => {
+        const c25Arr = zeroToNull(b.features["25th_pct_act_comp"]);
+        const c75Arr = zeroToNull(b.features["75th_pct_act_comp"]);
+        const e25Arr = zeroToNull(b.features["25th_pct_act_eng"]);
+        const e75Arr = zeroToNull(b.features["75th_pct_act_eng"]);
 
-        // Composite
-        const c25 =
-          idxC25 === -1
-            ? null
-            : actComp25Multi.series[instIdx]?.data[idxC25] ?? null;
-        const c75 =
-          idxC75 === -1
-            ? null
-            : actComp75Multi.series[instIdx]?.data[idxC75] ?? null;
+        const points: { x: string; y: [number, number, number, number, number] }[] = [];
 
-        if (c25 != null && c75 != null) {
-          const q1 = c25 as number;
-          const q3 = c75 as number;
-          const median = (q1 + q3) / 2;
-          const iqr = q3 - q1;
-          const min = Math.max(0, q1 - 1.5 * iqr);
-          const max = q3 + 1.5 * iqr;
-          points.push({ x: "Composite", y: [min, q1, median, q3, max] });
+        if (c25Arr && c75Arr) {
+          const c25 = c25Arr[idx] ?? null;
+          const c75 = c75Arr[idx] ?? null;
+          if (c25 != null && c75 != null) {
+            const q1 = c25 as number;
+            const q3 = c75 as number;
+            const median = (q1 + q3) / 2;
+            const iqr = q3 - q1;
+            const min = Math.max(0, q1 - 1.5 * iqr);
+            const max = q3 + 1.5 * iqr;
+            points.push({ x: "Composite", y: [min, q1, median, q3, max] });
+          }
         }
 
-        // English
-        const e25 =
-          idxE25 === -1
-            ? null
-            : actEng25Multi.series[instIdx]?.data[idxE25] ?? null;
-        const e75 =
-          idxE75 === -1
-            ? null
-            : actEng75Multi.series[instIdx]?.data[idxE75] ?? null;
-
-        if (e25 != null && e75 != null) {
-          const q1 = e25 as number;
-          const q3 = e75 as number;
-          const median = (q1 + q3) / 2;
-          const iqr = q3 - q1;
-          const min = Math.max(0, q1 - 1.5 * iqr);
-          const max = q3 + 1.5 * iqr;
-          points.push({ x: "English", y: [min, q1, median, q3, max] });
+        if (e25Arr && e75Arr) {
+          const e25 = e25Arr[idx] ?? null;
+          const e75 = e75Arr[idx] ?? null;
+          if (e25 != null && e75 != null) {
+            const q1 = e25 as number;
+            const q3 = e75 as number;
+            const median = (q1 + q3) / 2;
+            const iqr = q3 - q1;
+            const min = Math.max(0, q1 - 1.5 * iqr);
+            const max = q3 + 1.5 * iqr;
+            points.push({ x: "English", y: [min, q1, median, q3, max] });
+          }
         }
 
         if (points.length) {
@@ -466,14 +407,8 @@ export default function ComparingViewClient() {
     });
 
     return { years, dataByYear };
-  }, [
-    actComp25Multi,
-    actComp75Multi,
-    actEng25Multi,
-    actEng75Multi,
-    bundles,
-    instColorMap,
-  ]);
+  }, [bundles, instColorMap]);
+
 
 
   const admissionsByYear = useMemo(() => {
@@ -762,7 +697,10 @@ export default function ComparingViewClient() {
                   truncateCategoryLabels
                   stacked={false}
                   showZeroLine
-                  colors={["#2563EB", "#F97316", "#16A34A"]}
+                  // colors={tuitionMulti.series.map(
+                  //   (s) => instColorMap[s.name] ?? "#3B82F6",
+                  // )}
+                  colors={["#3B82F6","#3bf64eff","#f6953bff"]}
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {

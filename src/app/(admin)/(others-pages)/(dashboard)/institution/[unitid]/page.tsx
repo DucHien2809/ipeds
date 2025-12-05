@@ -40,13 +40,7 @@ type FeatureResp = {
 };
 
 
-const hasData = (
-  input:
-    | (number | null | undefined)[]
-    | Record<string, { series: (number | null)[]; categories?: string[] }>
-    | null
-    | undefined
-) => {
+const hasData = (input: (number | null | undefined)[] | Record<string, { series: (number | null)[]; categories?: string[] }>| null| undefined) => {
   if (!input) return false;
 
   if (Array.isArray(input)) {
@@ -117,8 +111,7 @@ export default function InstitutionPage() {
   const years = features?.years ?? [];
   const yearsCount = years.length;
 
-  const zero_to_null = (arr: (number | null)[] | null) =>
-    arr ? arr.map((v) => (v === 0 ? null : v)) : null;
+  const zero_to_null = (arr: (number | null)[] | null) => arr ? arr.map((v) => (v === 0 ? null : v)) : null;
 
   const tuitionData = extract("tuition_fee");
 
@@ -144,19 +137,14 @@ export default function InstitutionPage() {
       : avgPrivateTuition;
 
   // Normalize control type
-  const isPublic =
-    header?.control?.toLowerCase() === "public" ||
-    header?.control?.toLowerCase() === "public institution";
+  const isPublic = header?.control?.toLowerCase() === "public" || header?.control?.toLowerCase() === "public institution";
 
-  const isPrivate =
-    header?.control?.toLowerCase().includes("private");
+  const isPrivate = header?.control?.toLowerCase().includes("private");
       
   const enrollData = extract("total_enrollment");
   const gradData = extract("graduation_rate_pct");
   const femaleData = extract("female_percentage");
-  const maleData = femaleData
-    ? femaleData.map((v) => (v == null ? null : 1 - v))
-    : null;
+  const maleData = femaleData ? femaleData.map((v) => (v == null ? null : 1 - v)) : null;
 
   const bs_1st = extract("Bs_1st_major");
   const bs_2nd = extract("Bs_2nd_major");

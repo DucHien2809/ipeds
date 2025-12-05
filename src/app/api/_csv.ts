@@ -2,6 +2,7 @@
 import { readFile } from "fs/promises";
 import path from "path";
 import Papa from "papaparse";
+import { loadNcesLookup } from "./_ncesLookup";
 type InstitutionIndexRow = {
   unitid: number;
   name: string;
@@ -133,46 +134,17 @@ export type InstitutionFeatures = {
 
   international_student_percent: number | null;
   female_percentage?: number | null;
-
-  // Locale (for urban/suburban/rural / diversity)
   locale?: number | string | null;
-
-  // Housing / cost-related
   book_and_supplies?: number | null;
   food_housing_on_campus?: number | null;
   other_expenses_on_campus?: number | null;
   food_housing_off_campus?: number | null;
   other_expenses_off_campus?: number | null;
   other_expenses_off_campus_family?: number | null;
-
-  // Aid-related
   num_awarded_aid?: number | null;
   pct_awarded_aid?: number | null;
   avg_amount_awarded_aid?: number | null;
 };
-
-
-function num(x: unknown): number | null {
-  if (x == null) return null;
-  const n = typeof x === "number" ? x : parseFloat(String(x));
-  return Number.isFinite(n) ? n : null;
-}
-
-function parseTopConcepts(raw: unknown): string[] | null {
-  if (raw == null) return null;
-  if (Array.isArray(raw)) {
-    const arr = raw
-      .map((s) => String(s).trim())
-      .filter((s) => s.length > 0);
-    return arr.length ? arr : null;
-  }
-  const s = String(raw);
-  const arr = s
-    .split(/[;,]/)
-    .map((t) => t.trim())
-    .filter((t) => t.length > 0);
-  return arr.length ? arr : null;
-}
 
 
 function toNumberOrNull(x: any): number | null {
@@ -312,58 +284,6 @@ export async function loadData(): Promise<DataStore> {
 
   return CACHE;
 }
-
-// export async function searchInstitutions(
-//   q: string,
-//   page: number,
-//   pageSize: number
-// ) {
-//   const ds = await loadData();
-//   const ql = q.toLowerCase();
-
-//   const hits = ds.institutions.filter((i) =>
-//     i.name.toLowerCase().includes(ql)
-//   );
-//   const total = hits.length;
-//   const start = Math.max(0, (page - 1) * pageSize);
-//   const pageItems = hits.slice(start, start + pageSize);
-
-//   // First build basic rows
-//   const basicResults = pageItems.map((i) => ({
-//     unitid: i.unitid,
-//     name: i.name,
-//     // these will be populated from NCES via getInstitutionHeader
-//     city: "",
-//     state: "",
-//     sector: "",
-//     level: "",
-//     control: "",
-//     locale: "",
-//     slug: i.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-//   }));
-
-//   // Enrich with NCES data using your existing helper
-//   const results = await Promise.all(
-//     basicResults.map(async (inst) => {
-//       try {
-//         const header = await getInstitutionHeader(inst.unitid);
-//         return {
-//           ...inst,
-//           city: header.city,
-//           state: header.state,
-//           adurl: header.adurl,
-//           level: header.level,
-//           control: header.control,
-//           locale: header.locale,
-//         };
-//       } catch {
-//         return inst;
-//       }
-//     })
-//   );
-
-//   return { page, page_size: pageSize, total, results };
-// }
 
 export async function searchInstitutions(
   q: string,
@@ -631,4 +551,64 @@ export async function getAnalyticsSummary() {
     years: { min: ds.yearsGlobal[0] ?? null, max: ds.yearsGlobal.at(-1) ?? null },
     coverage,
   };
+}
+
+export type InstitutionLocation = {
+  unitid: number;
+  name: string;
+  lat: number;
+  lng: number;
+  city: string;
+  state: string;
+  control: string;
+};
+function num(x: unknown): number | null {
+  if (x == null) return null;
+  const n = typeof x === "number" ? x : parseFloat(String(x));
+  return Number.isFinite(n) ? n : null;
+}
+
+export async function getAllInstitutionLocations(): Promise<InstitutionLocation[]> {
+  const data = await loadData();
+  const nameToUnitid = new Map<string, number>();
+
+  for (const [uid, name] of data.nameById.entries()) {
+    if (!name) continue;
+    const n = name.toString().trim();
+    if (!n) continue;
+    nameToUnitid.set(n, uid);
+  }
+
+  const { byName } = await loadNcesLookup();
+
+  const out: InstitutionLocation[] = [];
+  for (const row of byName.values()) {
+    if (!row) continue;
+
+    const instName = row.instName?.toString().trim();
+    if (!instName) continue;
+
+    const unitid = nameToUnitid.get(instName);
+    if (unitid == null) {
+      continue;
+    }
+    const lat = num((row as any).lat ?? (row as any).LATITUDE);
+    const lng = num((row as any).long ?? (row as any).LONGITUD);
+
+    if (lat == null || lng == null) {
+      continue;
+    }
+
+    out.push({
+      unitid,
+      name: instName,
+      lat,
+      lng,
+      city: row.city ?? "",
+      state: row.state ?? "",
+      control: row.control ?? "",
+    });
+  }
+
+  return out;
 }

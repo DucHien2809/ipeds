@@ -43,9 +43,7 @@ export default function DataVisualizationPage() {
 
   useEffect(() => {
     setLoading(true);
-    fetch(
-      `/api/institutions/search?q=${encodeURIComponent(dq)}&page=${page}&page_size=${pageSize}`
-    )
+    fetch(`/api/institutions/search?q=${encodeURIComponent(dq)}&page=${page}&page_size=${pageSize}`)
       .then((r) => r.json())
       .then((json: SearchResp) => setData(json))
       .finally(() => setLoading(false));

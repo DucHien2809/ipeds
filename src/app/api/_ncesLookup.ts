@@ -11,6 +11,8 @@ export type NcesLookupRow = {
   level: string;
   control: string;
   locale: string;
+  long: number,
+  lat: number,
 };
 
 type NcesStore = {
@@ -122,6 +124,8 @@ export async function loadNcesLookup(): Promise<NcesStore> {
         level: decodeIclevel(r.ICLEVEL ?? r.level),
         control: decodeControl(r.CONTROL ?? r.control),
         locale: decodeLocale(r.LOCALE ?? r.locale),
+        long: r.LONGITUD,
+        lat: r.LATITUDE,
       });
     }
 
