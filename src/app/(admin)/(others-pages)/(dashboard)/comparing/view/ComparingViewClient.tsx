@@ -265,17 +265,22 @@ export default function ComparingViewClient() {
     return s;
   }, [applicantsMulti, admittedMulti, enrolledMulti]);
 
-  const satBoxByYear = useMemo(() => {
+  const satAreaByYear = useMemo(() => {
     if (!bundles.length) {
-      return { years: [], dataByYear: {} as Record<string, { categories: (string | number)[]; series: any[] }> };
+      return {
+        years: [],
+        dataByYear: {} as Record<string, { categories: (string | number)[]; series: any[] }>,
+      };
     }
 
-    // assume each bundle has the same years array
+    // assume each bundle has the same years array, like before
     const years = bundles[0].years ?? [];
     const dataByYear: Record<string, { categories: (string | number)[]; series: any[] }> = {};
 
     years.forEach((year, idx) => {
-      const series: any[] = [];
+      const categories: string[] = [];
+      const rwVals: (number | null)[] = [];
+      const mathVals: (number | null)[] = [];
 
       bundles.forEach((b) => {
         const rw25Arr = zeroToNull(b.features["25th_pct_sat_rw"]);
@@ -285,62 +290,61 @@ export default function ComparingViewClient() {
 
         if (!rw25Arr || !rw75Arr || !m25Arr || !m75Arr) return;
 
-        const v25rw = rw25Arr[idx] ?? null;
-        const v75rw = rw75Arr[idx] ?? null;
-        const v25m = m25Arr[idx] ?? null;
-        const v75m = m75Arr[idx] ?? null;
+        const rw25 = rw25Arr[idx];
+        const rw75 = rw75Arr[idx];
+        const m25 = m25Arr[idx];
+        const m75 = m75Arr[idx];
 
-        if (
-          v25rw == null ||
-          v75rw == null ||
-          v25m == null ||
-          v75m == null
-        ) {
-          return;
-        }
+        const medianRW =
+          rw25 != null && rw75 != null ? (rw25 + rw75) / 2 : null;
+        const medianMath =
+          m25 != null && m75 != null ? (m25 + m75) / 2 : null;
 
-        // total SAT = RW + Math
-        const q1 = (v25rw as number) + (v25m as number);
-        const q3 = (v75rw as number) + (v75m as number);
-        const median = (q1 + q3) / 2;
-        const iqr = q3 - q1;
-        const min = Math.max(0, q1 - 1.5 * iqr);
-        const max = q3 + 1.5 * iqr;
+        // skip institution entirely if we have no data for that year
+        if (medianRW == null && medianMath == null) return;
 
-        series.push({
-          name: b.name,
-          color: instColorMap[b.name],
-          data: [
-            {
-              x: "SAT Total",
-              y: [min, q1, median, q3, max],
-            },
-          ],
-        });
+        categories.push(b.name);
+        rwVals.push(medianRW);
+        mathVals.push(medianMath);
       });
 
-      if (series.length) {
+      if (categories.length) {
         dataByYear[String(year)] = {
-          categories: ["SAT Total"],
-          series,
+          categories,
+          series: [
+            {
+              name: "SAT RW (median est.)",
+              data: rwVals,
+            },
+            {
+              name: "SAT Math (median est.)",
+              data: mathVals,
+            },
+          ],
         };
       }
     });
 
     return { years, dataByYear };
-  }, [bundles, instColorMap]);
+  }, [bundles]);
 
 
-  const actBoxByYear = useMemo(() => {
+
+  const actAreaByYear = useMemo(() => {
     if (!bundles.length) {
-      return { years: [], dataByYear: {} as Record<string, { categories: (string | number)[]; series: any[] }> };
+      return {
+        years: [],
+        dataByYear: {} as Record<string, { categories: (string | number)[]; series: any[] }>,
+      };
     }
 
     const years = bundles[0].years ?? [];
     const dataByYear: Record<string, { categories: (string | number)[]; series: any[] }> = {};
 
     years.forEach((year, idx) => {
-      const series: any[] = [];
+      const categories: string[] = [];
+      const compVals: (number | null)[] = [];
+      const engVals: (number | null)[] = [];
 
       bundles.forEach((b) => {
         const c25Arr = zeroToNull(b.features["25th_pct_act_comp"]);
@@ -348,66 +352,44 @@ export default function ComparingViewClient() {
         const e25Arr = zeroToNull(b.features["25th_pct_act_eng"]);
         const e75Arr = zeroToNull(b.features["75th_pct_act_eng"]);
 
-        const points: { x: string; y: [number, number, number, number, number] }[] = [];
+        const c25 = c25Arr?.[idx] ?? null;
+        const c75 = c75Arr?.[idx] ?? null;
+        const e25 = e25Arr?.[idx] ?? null;
+        const e75 = e75Arr?.[idx] ?? null;
 
-        if (c25Arr && c75Arr) {
-          const c25 = c25Arr[idx] ?? null;
-          const c75 = c75Arr[idx] ?? null;
-          if (c25 != null && c75 != null) {
-            const q1 = c25 as number;
-            const q3 = c75 as number;
-            const median = (q1 + q3) / 2;
-            const iqr = q3 - q1;
-            const min = Math.max(0, q1 - 1.5 * iqr);
-            const max = q3 + 1.5 * iqr;
-            points.push({ x: "Composite", y: [min, q1, median, q3, max] });
-          }
-        }
+        const medianComp =
+          c25 != null && c75 != null ? (c25 + c75) / 2 : null;
+        const medianEng =
+          e25 != null && e75 != null ? (e25 + e75) / 2 : null;
 
-        if (e25Arr && e75Arr) {
-          const e25 = e25Arr[idx] ?? null;
-          const e75 = e75Arr[idx] ?? null;
-          if (e25 != null && e75 != null) {
-            const q1 = e25 as number;
-            const q3 = e75 as number;
-            const median = (q1 + q3) / 2;
-            const iqr = q3 - q1;
-            const min = Math.max(0, q1 - 1.5 * iqr);
-            const max = q3 + 1.5 * iqr;
-            points.push({ x: "English", y: [min, q1, median, q3, max] });
-          }
-        }
+        // skip institution for that year if no ACT data
+        if (medianComp == null && medianEng == null) return;
 
-        if (points.length) {
-          series.push({
-            name: b.name,
-            color: instColorMap[b.name],
-            data: points,
-          });
-        }
+        categories.push(b.name);
+        compVals.push(medianComp);
+        engVals.push(medianEng);
       });
 
-      if (series.length) {
-        const hasComp = series.some((s) =>
-          s.data.some((p: any) => p.x === "Composite"),
-        );
-        const hasEng = series.some((s) =>
-          s.data.some((p: any) => p.x === "English"),
-        );
-
-        const categories: string[] = [];
-        if (hasComp) categories.push("Composite");
-        if (hasEng) categories.push("English");
-
+      if (categories.length) {
         dataByYear[String(year)] = {
           categories,
-          series,
+          series: [
+            {
+              name: "ACT Composite (median est.)",
+              data: compVals,
+            },
+            {
+              name: "ACT English (median est.)",
+              data: engVals,
+            },
+          ],
         };
       }
     });
 
     return { years, dataByYear };
-  }, [bundles, instColorMap]);
+  }, [bundles]);
+
 
 
 
@@ -585,8 +567,8 @@ export default function ComparingViewClient() {
           <ChartLayout.Panel side="right" heightRatio={0.7}>
             {(height) => {
               const hasSat =
-                satBoxByYear.years.length &&
-                Object.keys(satBoxByYear.dataByYear).length;
+                satAreaByYear.years.length &&
+                Object.keys(satAreaByYear.dataByYear).length;
 
               if (!hasSat) {
                 return (
@@ -598,15 +580,18 @@ export default function ComparingViewClient() {
 
               return (
                 <ApexChart
-                  type="boxPlot"
-                  title="SAT Distribution by Institution"
+                  type="bar"
+                  title="SAT by Institution"
                   categories={[]}
                   series={[]}
                   height={height}
-                  yearOptions={satBoxByYear.years}
-                  hideLegend={true}
-                  dataByYear={satBoxByYear.dataByYear}
-                  hideXAxisLabels
+                  yearOptions={satAreaByYear.years}
+                  dataByYear={satAreaByYear.dataByYear}
+                  truncateCategoryLabels
+                  maxCategoryLabelLength={8}
+                  showZeroLine
+                  hideXAxisLabels={false}
+                  colors={["#2563EB", "#F97316"]}
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -618,11 +603,12 @@ export default function ComparingViewClient() {
             }}
           </ChartLayout.Panel>
 
+
           <ChartLayout.Panel side="right" heightRatio={0.7}>
             {(height) => {
               const hasAct =
-                actBoxByYear.years.length &&
-                Object.keys(actBoxByYear.dataByYear).length;
+                actAreaByYear.years.length &&
+                Object.keys(actAreaByYear.dataByYear).length;
 
               if (!hasAct) {
                 return (
@@ -634,15 +620,17 @@ export default function ComparingViewClient() {
 
               return (
                 <ApexChart
-                  type="boxPlot"
-                  title="ACT Distribution by Institution"
+                  type="bar"
+                  title="ACT by Institution"
                   categories={[]}
                   series={[]}
                   height={height}
-                  yearOptions={actBoxByYear.years}
-                  hideLegend={true}
-                  dataByYear={actBoxByYear.dataByYear}
-                  hideXAxisLabels
+                  yearOptions={actAreaByYear.years}
+                  dataByYear={actAreaByYear.dataByYear}
+                  truncateCategoryLabels
+                  maxCategoryLabelLength={8}
+                  colors={["#16A34A", "#e0d314e2"]}
+                  showZeroLine
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -653,6 +641,7 @@ export default function ComparingViewClient() {
               );
             }}
           </ChartLayout.Panel>
+
 
           <ChartLayout.Panel side="left" heightRatio={0.8}>
             {(height) =>
