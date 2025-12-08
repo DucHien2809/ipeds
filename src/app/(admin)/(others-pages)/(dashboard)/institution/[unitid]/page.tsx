@@ -418,8 +418,6 @@ export default function InstitutionPage() {
     <div className="p-6 space-y-6">
       {/* ---------- KPI HEADER SECTION ---------- */}
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-
-        {/* Left: large block with institution + top concepts + h/i10 */}
         <div className="relative rounded border border-amber-300 bg-amber-100 p-4 space-y-3 shadow-md hover:shadow-lg transition-shadow duration-200">
           {header?.control && (
             <span className="absolute top-3 right-3 rounded-full bg-yellow-300 px-3 py-1 text-xs font-semibold text-amber-900 shadow-sm">
@@ -474,7 +472,6 @@ export default function InstitutionPage() {
         </div>
       </div>
 
-        {/* Right: 4 small research KPI blocks (2x2 grid) */}
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded border border-transparent shadow-md hover:shadow-lg bg-gradient-to-r from-blue-100 to-indigo-100 p-3">
             <div className="text-xs text-blue-700">Research Intensity</div>

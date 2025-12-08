@@ -461,9 +461,9 @@ export default function ComparingViewClient() {
 
   return (
     <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-semibold">Institution Comparison</h1>
+      <h1 className="text-2xl font-semibold dark:text-gray-300">Institution Comparison</h1>
 
-      <div className="text-xs text-gray-600">
+      <div className="text-xs text-gray-600 dark:text-gray-400">
         Comparing:&nbsp;
         {bundles.map((b, i) => (
           <span key={b.unitid}>

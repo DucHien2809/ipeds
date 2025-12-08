@@ -56,12 +56,12 @@ export default function DataVisualizationPage() {
 
   return (
     <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-semibold">Data Visualization</h1>
+      <h1 className="text-3xl font-semibold dark:text-gray-300 dark:font-bold">Data Visualization</h1>
 
       {/* Controls */}
       <div className="flex flex-wrap items-center gap-3">
         <input
-          className="border rounded px-3 py-2 min-w-[280px]"
+          className="border rounded px-3 py-2 min-w-[280px] dark:text-gray-300"
           placeholder="Search"
           value={q}
           onChange={(e) => {
@@ -70,7 +70,7 @@ export default function DataVisualizationPage() {
           }}
         />
         <select
-          className="border rounded px-2 py-2"
+          className="border rounded px-2 py-2 dark:text-gray-300"
           value={pageSize}
           onChange={(e) => {
             setPageSize(Number(e.target.value));
@@ -83,7 +83,7 @@ export default function DataVisualizationPage() {
             </option>
           ))}
         </select>
-        <div className="text-sm text-gray-600">
+        <div className="text-sm text-gray-600 dark:text-gray-300">
           {loading ? "Loading…" : data ? `Total: ${data.total}` : ""}
         </div>
       </div>
@@ -91,7 +91,7 @@ export default function DataVisualizationPage() {
       {/* Table */}
       <div className="overflow-x-auto rounded border">
         <table className="min-w-full text-sm">
-          <thead className="bg-gray-50 text-left">
+          <thead className="bg-gray-50 text-left dark:bg-gray-800 dark:text-gray-200">
             <tr>
               <th className="px-4 py-2 font-medium text-center">Name</th>
               <th className="px-4 py-2 font-medium text-center">City</th>
@@ -105,29 +105,29 @@ export default function DataVisualizationPage() {
           <tbody>
             {data?.results?.length ? (
               data.results.map((r) => (
-                <tr key={r.unitid} className="border-t">
-                  <td className="px-4 py-2 max-w-[220px] truncate">{r.name}</td>
-                  <td className="px-4 py-2 text-center">{r.city}</td>
-                  <td className="px-4 py-2 text-center">{r.state}</td>
-                  <td className="px-4 py-2 text-center max-w-[220px] truncate">
+                <tr key={r.unitid} className="border-t border-gray-200 dark:border-gray-700 dark:bg-gray-900">
+                  <td className="px-4 py-2 max-w-[220px] truncate dark:text-gray-200">{r.name}</td>
+                  <td className="px-4 py-2 text-center dark:text-gray-200">{r.city}</td>
+                  <td className="px-4 py-2 text-center dark:text-gray-200">{r.state}</td>
+                  <td className="px-4 py-2 text-center max-w-[220px] truncate dark:text-gray-200">
                     {r.adurl ? (
                       <a
                         href={r.adurl.startsWith("http") ? r.adurl : `https://${r.adurl}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-blue-600 underline"
+                        className="text-blue-600 underline dark:text-blue-400"
                       >
                         {r.adurl}
                       </a>
                     ) : (
-                      <span className="text-gray-400">—</span>
+                      <span className="text-gray-400 dark:text-gray-500">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-2 text-center">{r.locale}</td>
-                  <td className="px-4 py-2 text-center">{r.control}</td>
-                  <td className="px-4 py-2 text-center">
+                  <td className="px-4 py-2 text-center dark:text-gray-200">{r.locale}</td>
+                  <td className="px-4 py-2 text-center dark:text-gray-200">{r.control}</td>
+                  <td className="px-4 py-2 text-center dark:text-gray-200">
                     <Link
-                      className="text-blue-600 underline"
+                      className="text-blue-600 underline dark:text-blue-400"
                       href={`/institution/${r.unitid}`}
                     >
                       More
@@ -137,7 +137,7 @@ export default function DataVisualizationPage() {
               ))
             ) : (
               <tr className="border-t">
-                <td className="px-4 py-6 text-gray-500" colSpan={7}>
+                <td className="px-4 py-6 text-gray-500 dark:text-gray-200" colSpan={7}>
                   {loading ? "Loading…" : "No results"}
                 </td>
               </tr>
@@ -147,17 +147,17 @@ export default function DataVisualizationPage() {
       </div>
       <div className="flex items-center gap-3">
         <button
-          className="border rounded px-3 py-1 disabled:opacity-50"
+          className="border rounded px-3 py-1 disabled:opacity-50 border-gray-300 text-gray-700 dark:border-gray-600 dark:text-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700"
           onClick={() => setPage((p) => Math.max(1, p - 1))}
           disabled={page <= 1 || loading}
         >
           Prev
         </button>
-        <span className="text-sm">
+        <span className="text-sm text-gray-700 dark:text-gray-300">
           Page {data?.page ?? page} / {totalPages}
         </span>
         <button
-          className="border rounded px-3 py-1 disabled:opacity-50"
+          className="border rounded px-3 py-1 disabled:opacity-50 border-gray-300 text-gray-700 dark:border-gray-600 dark:text-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700"
           onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
           disabled={page >= totalPages || loading}
         >

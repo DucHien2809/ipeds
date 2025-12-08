@@ -86,26 +86,40 @@ function CollapsibleCard({
   const [open, setOpen] = useState(defaultOpen);
 
   return (
-    <div className="rounded-lg border bg-white shadow-sm">
+    <div className="rounded-lg border border-gray-200 bg-white shadow-sm 
+                    dark:bg-gray-800 dark:border-gray-700">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between px-4 py-3 text-left"
+        className="flex w-full items-center justify-between px-4 py-3 text-left
+                   text-gray-900 dark:text-gray-300"
       >
         <div>
           <div className="text-sm font-semibold">{title}</div>
+
           {subtitle && (
-            <div className="text-xs text-gray-500">{subtitle}</div>
+            <div className="text-xs text-gray-500 dark:text-gray-200">
+              {subtitle}
+            </div>
           )}
         </div>
-        <div className="text-xs text-gray-500">
+
+        <div className="text-xs text-gray-500 dark:text-gray-200">
           {open ? "Hide" : "Show"}
         </div>
       </button>
-      {open && <div className="border-t px-4 py-4 space-y-3">{children}</div>}
+
+      {open && (
+        <div className="border-t border-gray-200 dark:border-gray-700 
+                        px-4 py-4 space-y-3 
+                        text-gray-900 dark:text-gray-300">
+          {children}
+        </div>
+      )}
     </div>
   );
 }
+
 function normalizeMajorLabel(label: string): string {
   return label
     .trim()
@@ -200,10 +214,10 @@ export default function RecommendationPage() {
     <div className="p-6 space-y-8">
       {/* 1. Page Header */}
       <header className="space-y-2">
-        <h1 className="text-3xl font-semibold">
+        <h1 className="text-3xl font-semibold dark:text-gray-300 dark:font-bold">
           Find Your Best-Fit University
         </h1>
-        <p className="max-w-2xl text-sm text-gray-600">
+        <p className="max-w-2xl text-sm text-gray-600 dark:text-gray-100">
           Enter your academic, financial, and personal preferences. Our
           recommendation system will build a ranked list of universities that
           match your profile.
@@ -223,7 +237,7 @@ export default function RecommendationPage() {
             {/* SAT inputs */}
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="flex items-center justify-between text-xs font-medium text-gray-700">
+                <label className="flex items-center justify-between text-xs font-medium text-gray-700 dark:text-gray-300">
                   <span>SAT Reading & Writing</span>
                   <span className="text-gray-500">
                     {academic.satRW ?? "500"}
@@ -245,7 +259,7 @@ export default function RecommendationPage() {
                 />
               </div>
               <div>
-                <label className="flex items-center justify-between text-xs font-medium text-gray-700">
+                <label className="flex items-center justify-between text-xs font-medium text-gray-700 dark:text-gray-300">
                   <span>SAT Math</span>
                   <span className="text-gray-500">
                     {academic.satMath ?? "500"}
@@ -271,7 +285,7 @@ export default function RecommendationPage() {
             {/* GPA band */}
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-medium text-gray-700">
+                <label className="text-xs font-medium text-gray-700 dark:text-gray-300">
                   GPA band
                 </label>
                 <select
@@ -292,7 +306,7 @@ export default function RecommendationPage() {
               </div>
 
               <div>
-                <label className="text-xs font-medium text-gray-700">
+                <label className="text-xs font-medium text-gray-700 dark:text-gray-300">
                   Intended major
                 </label>
                 <input
@@ -319,7 +333,7 @@ export default function RecommendationPage() {
           >
             <div className="space-y-3">
               <div>
-                <label className="flex items-center justify-between text-xs font-medium text-gray-700">
+                <label className="flex items-center justify-between text-xs font-medium text-gray-700 dark:text-gray-300">
                   <span>Budget per year (USD)</span>
                   <span className="text-gray-500">
                     {new Intl.NumberFormat("en-US", {
@@ -345,7 +359,7 @@ export default function RecommendationPage() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="text-xs font-medium text-gray-700">
+                  <label className="text-xs font-medium text-gray-700 dark:text-gray-300">
                     Housing preference
                   </label>
                   <select
@@ -366,7 +380,7 @@ export default function RecommendationPage() {
                 </div>
 
                 <div>
-                  <label className="text-xs font-medium text-gray-700">
+                  <label className="text-xs font-medium text-gray-700 dark:text-gray-300">
                     Maximum tuition (optional)
                   </label>
                   <input
@@ -423,7 +437,7 @@ export default function RecommendationPage() {
                 },
               ].map((item) => (
                 <div key={item.key}>
-                  <label className="flex items-center justify-between text-xs font-medium text-gray-700">
+                  <label className="flex items-center justify-between text-xs font-medium text-gray-700 dark:text-gray-300">
                     <span>{item.label}</span>
                     <span className="text-gray-500">
                       {personal[item.key]}
@@ -483,9 +497,9 @@ export default function RecommendationPage() {
               </div>
 
               <div className="grid gap-4 sm:grid-cols-3">
-                {/* <div>
-                  <label className="text-xs font-medium text-gray-700">
-                    Country / Region
+                <div>
+                  <label className="text-xs font-medium text-gray-700 dark:text-gray-300">
+                    State (Optional)
                   </label>
                   <input
                     type="text"
@@ -496,35 +510,13 @@ export default function RecommendationPage() {
                         region: e.target.value,
                       }))
                     }
-                    placeholder="e.g. USA, Europe, Asia"
+                    placeholder="e.g. CA, NY"
                     className="mt-1 w-full rounded border px-2 py-1 text-sm"
                   />
-                </div> */}
-
-                {/* <div>
-                  <label className="text-xs font-medium text-gray-700">
-                    Environment
-                  </label>
-                  <select
-                    value={personal.urbanity}
-                    onChange={(e) =>
-                      setPersonal((prev) => ({
-                        ...prev,
-                        urbanity: e.target
-                          .value as PersonalPreferences["urbanity"],
-                      }))
-                    }
-                    className="mt-1 w-full rounded border px-2 py-1 text-sm"
-                  >
-                    <option value="">No preference</option>
-                    <option value="urban">Urban</option>
-                    <option value="suburban">Suburban</option>
-                    <option value="rural">Rural</option>
-                  </select>
-                </div> */}
+                </div>
 
                 <div>
-                  <label className="text-xs font-medium text-gray-700">
+                  <label className="text-xs font-medium text-gray-700 dark:text-gray-300">
                     Research intensity
                   </label>
                   <select
@@ -553,7 +545,7 @@ export default function RecommendationPage() {
             <button
               type="button"
               onClick={handleGetRecommendations}
-              className="mx-auto flex w-full items-center justify-center rounded bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow hover:bg-emerald-700"
+              className="mx-auto flex w-full items-center justify-center rounded bg-emerald-600 px-4 py-3 text-sm font-semibold text-gray-300 shadow hover:bg-emerald-700"
               disabled={loading}
             >
               {loading ? "Calculating recommendations…" : "Get My Recommendations"}
@@ -562,15 +554,20 @@ export default function RecommendationPage() {
         </div>
 
         {/* Right side: Optional explanatory panel */}
-        <aside className="space-y-3 rounded-lg border bg-white p-4 text-sm text-gray-700 shadow-sm">
-          <div className="font-semibold">How this works</div>
-          <p className="text-xs text-gray-600">
+        <aside className="
+          space-y-3 rounded-lg border bg-white p-4 text-sm text-gray-700 shadow-sm
+          dark:bg-gray-800 dark:border-gray-700 dark:text-gray-200
+        ">
+          <div className="font-semibold dark:text-gray-100">
+            How this works
+          </div>
+          <p className="text-xs text-gray-600 dark:text-gray-300">
             The recommendation engine combines your academic profile,
             financial constraints, and personal preferences. It scores
             universities based on academic fit, affordability, graduation
             outcomes, campus characteristics, and research intensity.
           </p>
-          <ul className="mt-2 list-disc pl-4 text-xs text-gray-600">
+          <ul className="mt-2 list-disc pl-4 text-xs text-gray-600 dark:text-gray-300">
             <li>Scores are normalized to a 0–100 range.</li>
             <li>Financial fit considers tuition, fees, and reported costs.</li>
             <li>Safety / Match / Reach bands are approximate and model-based.</li>
@@ -580,7 +577,7 @@ export default function RecommendationPage() {
 
       {/* 3. Output Section */}
       <section ref={resultsRef} className="space-y-4">
-        <h2 className="text-xl font-semibold">Recommended Universities</h2>
+        <h2 className="text-xl font-semibold dark:text-gray-400">Recommended Universities</h2>
 
         {error && (
           <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
@@ -599,18 +596,18 @@ export default function RecommendationPage() {
           {recommendations.map((uni) => (
             <article
               key={uni.unitid}
-              className="rounded-lg border bg-white p-4 shadow-sm"
+              className="rounded-lg border bg-white p-4 shadow-sm dark:bg-gray-900 dark:border-gray-700"
             >
               {/* Overview + Fit Score row */}
               <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                 <div>
-                  <Link href={`/institution/${uni.unitid}`} className="text-emerald-700 hover:underline">
+                  <Link href={`/institution/${uni.unitid}`} className="text-emerald-700 hover:underline dark:text-emerald-300">
                     {uni.name}
                   </Link>
-                  <div className="text-xs text-gray-500">
+                  <div className="text-xs text-gray-500 dark:text-gray-400">
                     {uni.country} · {uni.type}
                   </div>
-                  <div className="mt-2 text-xs text-gray-600">
+                  <div className="mt-2 text-xs text-gray-600 dark:text-gray-300">
                     Estimated annual cost:{" "}
                     <span className="font-semibold">
                       {new Intl.NumberFormat("en-US", {
@@ -622,13 +619,13 @@ export default function RecommendationPage() {
                   </div>
                   {uni.majorsHighlighted.length > 0 && (
                     <div className="flex flex-wrap gap-1">
-                      <div className="mt-2 text-xs text-gray-600">Major availability:</div>
+                      <div className="mt-2 text-xs text-gray-600 dark:text-gray-300">Major availability:</div>
                       {uni.majorsHighlighted.map((raw) => {
                         const m = normalizeMajorLabel(raw);
                         return (
                           <span
                             key={m}
-                            className="rounded-full bg-indigo-50 px-2 py-2 text-[11px] font-semibold text-indigo-800"
+                            className="rounded-full bg-indigo-50 px-2 py-2 text-[11px] font-semibold text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200"
                           >
                             {m}
                           </span>
@@ -637,13 +634,13 @@ export default function RecommendationPage() {
                     </div>
                   )}
                   <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
-                    <span className="rounded-full bg-gray-100 px-2 py-1 font-semibold text-gray-800">
+                    <span className="rounded-full bg-gray-100 px-2 py-1 font-semibold text-gray-800 dark:bg-gray-800 dark:text-gray-100">
                       {uni.safetyBand}
                     </span>
                     {uni.tags.map((t) => (
                       <span
                         key={t}
-                        className="rounded-full bg-blue-50 px-2 py-1 font-medium text-blue-700"
+                        className="rounded-full bg-blue-50 px-2 py-1 font-medium text-blue-700 dark:bg-blue-900/40 dark:text-blue-200"
                       >
                         {t}
                       </span>
@@ -655,10 +652,10 @@ export default function RecommendationPage() {
                   {/* <div className="text-xs text-gray-500">
                     Personalized Fit Score
                   </div> */}
-                  <div className="text-3xl font-bold text-emerald-600">
+                  <div className="text-3xl font-bold text-emerald-600 dark:text-emerald-300">
                     {roundTo(uni.fitScore, 0)}
                   </div>
-                  <div className="text-xs text-gray-600">
+                  <div className="text-xs text-gray-600 dark:text-gray-400">
                     {uni.fitScore >= 85
                       ? "Strong match"
                       : uni.fitScore >= 70
@@ -693,7 +690,7 @@ export default function RecommendationPage() {
               </div>
 
               {/* Explanation */}
-              <div className="mt-3 text-sm text-gray-700">
+              <div className="mt-3 text-sm text-gray-700 dark:text-gray-200">
                 {uni.explanation}
               </div>
             </article>
@@ -704,17 +701,20 @@ export default function RecommendationPage() {
   );
 }
 
-function BreakdownPill({
-  label,
-  value,
-}: {
+function BreakdownPill({label,value}: {
   label: string;
   value: number;
 }) {
   return (
-    <div className="rounded border bg-gray-50 px-3 py-2 text-xs">
-      <div className="text-gray-600">{label}</div>
-      <div className="mt-1 text-lg font-semibold text-gray-900">
+    <div
+      className="
+        rounded border bg-gray-50 px-3 py-2 text-xs
+        dark:bg-gray-800 dark:border-gray-700
+      "
+    >
+      <div className="text-gray-600 dark:text-gray-300">{label}</div>
+
+      <div className="mt-1 text-lg font-semibold text-gray-900 dark:text-gray-100">
         {roundTo(value, 0)}
       </div>
     </div>

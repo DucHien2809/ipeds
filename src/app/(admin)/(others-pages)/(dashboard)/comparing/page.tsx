@@ -103,7 +103,7 @@ export default function ComparingPage() {
 
   return (
     <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-semibold">Compare Institutions</h1>
+      <h1 className="text-3xl font-semibold dark:text-gray-300 dark:font-bold">Compare Institutions</h1>
 
       {globalError && (
         <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
@@ -115,7 +115,7 @@ export default function ComparingPage() {
         {boxes.map((box) => (
           <div
             key={box.id}
-            className="rounded border bg-white p-4 shadow-sm space-y-2"
+            className="rounded border bg-white p-4 shadow-sm space-y-2 dark:bg-gray-900 dark:border-gray-700 dark:text-gray-200"
           >
             <div className="flex items-center gap-2">
               <input
@@ -132,14 +132,14 @@ export default function ComparingPage() {
               <button
                 type="button"
                 onClick={() => handleSearch(box.id, box.query)}
-                className="rounded bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                className="rounded bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 dark:text-white"
               >
                 {box.loading ? "Searching…" : "Search"}
               </button>
             </div>
 
             {box.selected && (
-              <div className="text-xs text-gray-700">
+              <div className="text-xs text-gray-700 dark:text-gray-300">
                 Selected:{" "}
                 <span className="font-semibold">{box.selected.name}</span>
                 {box.selected.city && (
@@ -155,17 +155,17 @@ export default function ComparingPage() {
               <div className="text-xs text-red-600">{box.error}</div>
             )}
             {box.results.length > 0 && (
-              <div className="mt-2 rounded border bg-gray-50 max-h-60 overflow-y-auto">
+              <div className="mt-2 rounded border bg-gray-50 max-h-60 overflow-y-auto dark:bg-gray-800 dark:border-gray-700">
                 {box.results.map((inst) => (
                   <button
                     key={inst.unitid}
                     type="button"
                     onClick={() => handleSelect(box.id, inst)}
-                    className="block w-full px-3 py-2 text-left text-xs hover:bg-blue-50"
+                    className="block w-full px-3 py-2 text-left text-xs hover:bg-blue-50 dark:hover:bg-blue-900/40 dark:text-gray-100"
                   >
                     <span className="font-semibold">{inst.name}</span>
                     {inst.city && (
-                      <span className="text-gray-500">
+                      <span className="text-gray-500 dark:text-gray-400">
                         {" "}
                         · {inst.city}, {inst.state}
                       </span>
@@ -182,7 +182,7 @@ export default function ComparingPage() {
         <button
           type="button"
           onClick={handleAddBox}
-          className="rounded border border-dashed border-gray-400 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+          className="rounded border border-dashed border-gray-400 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800"
         >
           + Add institution
         </button>

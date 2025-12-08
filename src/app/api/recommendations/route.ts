@@ -133,6 +133,19 @@ function passesControlFilter(
   return true;
 }
 
+function passesRegionFilter(inst: InstitutionFeatures,personal: PersonalPreferences): boolean {
+  const pref = personal.region?.trim();
+  if (!pref) return true;
+
+  if (!inst.state) return false;
+
+  const prefLower = pref.toLowerCase();
+  const stateLower = String(inst.state).toLowerCase();
+
+  return stateLower.includes(prefLower);
+}
+
+
 
 function topicMatch(intended: string, concepts: string[] | null): number {
   if (!intended) return 0.5;
@@ -769,7 +782,8 @@ export async function POST(req: NextRequest) {
     })),
   );
 
-  const institutions = allInstitutions.filter((inst) => passesControlFilter(inst, payload.personal),);
+  const institutions = allInstitutions.filter((inst) =>passesControlFilter(inst, payload.personal) && passesRegionFilter(inst, payload.personal));
+
 
   const weights = computeWeights(payload.personal);
 
@@ -788,7 +802,7 @@ export async function POST(req: NextRequest) {
       weights.fin * financialFit +
       weights.grad * gradSuccess +
       weights.campus * campusMatch +
-      weights.research * researchMatch
+      weights.research * researchMatch +
       weights.prestige * prestige;
 
     const breakdown: FitBreakdown = {
@@ -819,7 +833,7 @@ export async function POST(req: NextRequest) {
     return {
       unitid: inst.unitid,
       name: inst.name,
-      country: inst.country || inst.state || "Unknown",
+      country: inst.state || "Unknown",
       type: normalizeControl(inst.control),
       estimatedCost: inst.tuition_fee ?? 0,
       majorsHighlighted,
