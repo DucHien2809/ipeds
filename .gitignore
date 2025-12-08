@@ -4,7 +4,6 @@
 /.pnp
 .pnp.js
 .yarn/install-state.gz
-*.py
 
 # testing
 /coverage
@@ -34,3 +33,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# models
+*.pkl

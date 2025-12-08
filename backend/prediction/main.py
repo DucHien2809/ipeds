@@ -1,0 +1,72 @@
+import joblib
+import numpy as np
+import pandas as pd
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+import os
+import uvicorn
+
+
+app = FastAPI()
+
+# Import các hàm tiền xử lý 
+from artifact.fill_na import fill_missing_values
+from artifact.capping import cap_outliers
+from artifact.normalize_percent import normalize_percent_columns
+from artifact.MinMaxScaling import min_max_scale_and_encode
+
+
+# Cấu hình CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://localhost:3001"],  # Next.js ports
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+class PredictionRequest(BaseModel):
+    data: dict
+    model_name: str
+
+@app.get("/")
+def health_check():
+    return {"status": "ok", "message": "API is running."}
+
+@app.post("/predict")
+def predict(request: PredictionRequest):
+    try:
+        # Chuyển dữ liệu đầu vào thành DataFrame
+        input_data = pd.DataFrame([request.data])
+        model_name = request.model_name
+
+        # Tiền xử lý dữ liệu
+        normalize_data = normalize_percent_columns(input_data)
+        fill_data = fill_missing_values(normalize_data)
+        capped_data = cap_outliers(fill_data)
+        final_data = min_max_scale_and_encode(capped_data)
+
+        print(final_data.head())
+
+
+        # Load mô hình tương ứng
+        model_path = f'models/prediction/{model_name}.pkl'
+        if not os.path.exists(model_path):
+            raise HTTPException(status_code=404, detail=f"Model '{model_name}' not found.") 
+        
+        model = joblib.load(model_path)
+        prediction = model.predict(final_data)
+        
+        return {
+            "success": True,
+            "prediction": float(prediction[0]),
+            "model_used": model_name
+        }
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="localhost", port=8000)
