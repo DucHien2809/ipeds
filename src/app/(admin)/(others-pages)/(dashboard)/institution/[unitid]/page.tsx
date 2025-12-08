@@ -85,6 +85,13 @@ function computeKpi(
   return { current, previous, delta, year, prevYear };
 }
 
+// Control badge colors
+const controlBadge: Record<string, string> = {
+  "Public": "bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border-emerald-500/30",
+  "Private not-for-profit": "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-500/20 dark:text-blue-300 dark:border-blue-500/30",
+  "Private for-profit": "bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/30",
+};
+
 export default function InstitutionPage() {
   const params = useParams<{ unitid: string }>();
   const unitid = params.unitid;
@@ -120,10 +127,6 @@ export default function InstitutionPage() {
 
   /**
    * Build series with actual (solid) and predicted (dashed) parts.
-   * For each input series, we create up to two series:
-   * - "{name} (Actual)" with data for years <= ACTUAL_MAX_YEAR
-   * - "{name} (Pred)" with data for years in (ACTUAL_MAX_YEAR, PRED_MAX_YEAR]
-   * Years > PRED_MAX_YEAR are ignored (null).
    */
   const buildSeriesWithPrediction = (
     inputs: { name: string; data: (number | null)[] | null }[],
@@ -131,9 +134,7 @@ export default function InstitutionPage() {
     const series: any[] = [];
     const dashArray: number[] = [];
 
-    // Determine the last actual point to bridge predicted series and avoid visual gaps
     let lastActualIndex: number | null = null;
-    let lastActualValue: number | null = null;
     if (years.length) {
       for (let i = years.length - 1; i >= 0; i--) {
         const y = years[i];
@@ -158,9 +159,7 @@ export default function InstitutionPage() {
       });
       const hasPred = predicted.some((v) => v != null);
 
-      // Bridge predicted series with last actual point to avoid area gap
       if (hasPred && lastActualIndex != null) {
-        // capture last actual value from actual series
         const v = actual[lastActualIndex];
         if (v != null) {
           predicted[lastActualIndex] = v;
@@ -178,7 +177,7 @@ export default function InstitutionPage() {
           name: `${input.name} (Pred)`,
           data: predicted,
         });
-        dashArray.push(6); // dashed line for predictions
+        dashArray.push(6);
       }
     });
 
@@ -192,14 +191,13 @@ export default function InstitutionPage() {
   const avgPublicTuition = [
     15628, 16188, 16766, 17238, 17794,
     18381, 18836, 19372, 19875, 20401,
-    21000, 21600, // extend for 2024, 2025
+    21000, 21600,
   ];
 
-  // Private Non-Profit & For-Profit — national avg
   const avgPrivateTuition = [
     35995, 37422, 39016, 40922, 42673,
     44314, 45564, 45827, 47570, 49320,
-    50900, 52500, // extend for 2024, 2025
+    50900, 52500,
   ];
 
   const avgPublicPlot =
@@ -212,9 +210,7 @@ export default function InstitutionPage() {
       ? avgPrivateTuition.slice(0, yearsCount)
       : [...avgPrivateTuition, ...Array(yearsCount - avgPrivateTuition.length).fill(avgPrivateTuition.at(-1))];
 
-  // Normalize control type
   const isPublic = header?.control?.toLowerCase() === "public" || header?.control?.toLowerCase() === "public institution";
-
   const isPrivate = header?.control?.toLowerCase().includes("private");
       
   const enrollData = extract("total_enrollment");
@@ -253,7 +249,6 @@ export default function InstitutionPage() {
   const physical_item = extract("physical_item_circulation");
   const digital_item = extract("digital_item_circulation");
 
-  // Color palette (consistent per feature; pred uses same color as actual)
   const COLORS = {
     tuition: "#f59e0b",
     enrollment: "#3b82f6",
@@ -269,7 +264,6 @@ export default function InstitutionPage() {
     avgPrivate: "#1D4ED8",
   };
 
-  // Build series with predicted years (2024-2025) as dashed lines
   const { series: tuitionSeries, dashArray: tuitionDash } =
     buildSeriesWithPrediction([{ name: "Tuition & Fees", data: tuitionData }]);
 
@@ -307,13 +301,11 @@ export default function InstitutionPage() {
     { name: "Male (%)", data: maleData },
   ]);
 
-  // Avg tuition series (public/private) also split actual vs predicted (dashed)
   const { series: avgPublicSeries, dashArray: avgPublicDash } =
     buildSeriesWithPrediction([{ name: "Avg Public Tuition", data: avgPublicPlot }]);
   const { series: avgPrivateSeries, dashArray: avgPrivateDash } =
     buildSeriesWithPrediction([{ name: "Avg Private Tuition", data: avgPrivatePlot }]);
 
-  // Helper to merge dash arrays in the same order as series
   const mergeDash = (...arrs: (number[] | undefined)[]) => {
     const merged = arrs.filter(Boolean).flat() as number[];
     return merged.length ? merged : undefined;
@@ -500,7 +492,6 @@ export default function InstitutionPage() {
     [degreePieDataByYear],
   );
 
-  // ---------- KPI calculations ----------
   const latestVars = features?.research ?? null;
   const hIndex = latestVars?.h_index ?? null;
   const i10Index = latestVars?.i10_index ?? null;
@@ -529,7 +520,14 @@ export default function InstitutionPage() {
   const admitKpi = computeKpi(years, pctAdmitted);
 
   if (loading) {
-    return <div className="p-6 text-sm text-gray-500">Loading…</div>;
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-12 h-12 border-4 border-violet-300/30 dark:border-violet-500/30 border-t-violet-500 rounded-full animate-spin" />
+          <span className="text-lg text-slate-500 dark:text-slate-400">Loading institution data...</span>
+        </div>
+      </div>
+    );
   }
 
   const TrendArrow = ({
@@ -540,578 +538,610 @@ export default function InstitutionPage() {
     if (delta == null) return null;
     if (delta > 0) {
       return (
-        <span className="ml-1 text-xs font-semibold text-green-600">
+        <span className="ml-1 text-xs font-semibold text-emerald-500">
           ▲
         </span>
       );
     }
     if (delta < 0) {
       return (
-        <span className="ml-1 text-xs font-semibold text-red-600">
+        <span className="ml-1 text-xs font-semibold text-rose-500">
           ▼
         </span>
       );
     }
     return (
-      <span className="ml-1 text-xs font-semibold text-gray-500">
+      <span className="ml-1 text-xs font-semibold text-slate-400">
         →
       </span>
     );
   };
 
   return (
-    <div className="p-6 space-y-6">
-      {/* Back to list */}
-      <div className="flex items-center gap-3">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 relative overflow-hidden">
+      {/* Decorative background elements */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-0 right-1/4 w-96 h-96 bg-violet-400/10 dark:bg-violet-600/10 rounded-full blur-3xl" />
+        <div className="absolute bottom-1/3 left-1/4 w-80 h-80 bg-cyan-400/10 dark:bg-cyan-600/10 rounded-full blur-3xl" />
+        <div className="absolute top-1/2 right-0 w-72 h-72 bg-amber-400/8 dark:bg-amber-600/8 rounded-full blur-3xl" />
+        <div 
+          className="absolute inset-0 opacity-[0.02] dark:opacity-[0.03]"
+          style={{
+            backgroundImage: `linear-gradient(rgba(0,0,0,0.1) 1px, transparent 1px),
+                              linear-gradient(90deg, rgba(0,0,0,0.1) 1px, transparent 1px)`,
+            backgroundSize: '60px 60px'
+          }}
+        />
+      </div>
+
+      <div className="relative z-10 px-6 py-8 max-w-7xl mx-auto space-y-8">
+        {/* Back Button */}
         <button
           type="button"
-          onClick={() => {
-            router.push("/data-visualization");
-          }}
-          className="inline-flex items-center gap-2 rounded border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 shadow-sm transition hover:bg-gray-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+          onClick={() => router.push("/data-visualization")}
+          className="group inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/60 dark:bg-slate-800/40 backdrop-blur-sm border border-slate-200/80 dark:border-slate-700/40 text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-slate-800/60 hover:border-slate-300 dark:hover:border-slate-600/50 transition-all shadow-sm"
         >
-          <span className="text-lg leading-none">←</span>
-          Back to previous list
+          <svg className="w-5 h-5 transition-transform group-hover:-translate-x-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+          </svg>
+          <span className="font-medium">Back to Explorer</span>
         </button>
-      </div>
-      {/* ---------- KPI HEADER SECTION ---------- */}
-      <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-        <div className="relative rounded border border-amber-300 bg-amber-100 p-4 space-y-3 shadow-md hover:shadow-lg transition-shadow duration-200">
-          {header?.control && (
-            <span className="absolute top-3 right-3 rounded-full bg-yellow-300 px-3 py-1 text-xs font-semibold text-amber-900 shadow-sm">
-              {header.control}
-            </span>
-          )}
-        <div className="text-sm font-bold text-amber-800 uppercase tracking-wide">
-          Institution
-        </div>
 
-        <div className="text-3xl font-extrabold text-amber-950">
-          {header?.name ?? unitid}
-        </div>
-
-        <div className="text-xs text-amber-800 mt-3 font-semibold uppercase">
-          Top Majors
-        </div>
-        {topConcepts.length ? (
-          <div className="flex flex-wrap gap-1">
-            {topConcepts.map((c) => (
-              <span
-                key={c}
-                className="rounded-full bg-amber-200 px-2 py-1 text-xs font-semibold text-amber-900 shadow-sm"
-              >
-                {c}
+        {/* Hero Section */}
+        <div className="relative bg-gradient-to-br from-indigo-600 via-violet-600 to-purple-700 dark:from-slate-800 dark:via-slate-900 dark:to-slate-950 rounded-2xl p-8 shadow-xl shadow-indigo-500/25 dark:shadow-slate-900/30 overflow-hidden">
+          {/* Decorative blurs */}
+          <div className="absolute top-0 right-0 w-72 h-72 bg-white/10 dark:bg-violet-500/20 rounded-full blur-3xl" />
+          <div className="absolute bottom-0 left-0 w-64 h-64 bg-cyan-300/20 dark:bg-cyan-500/15 rounded-full blur-3xl" />
+          <div className="absolute top-1/2 left-1/3 w-48 h-48 bg-pink-300/15 dark:bg-indigo-500/10 rounded-full blur-2xl" />
+          
+          <div className="relative">
+            {/* Control Badge */}
+            {header?.control && (
+              <span className={`inline-flex px-3 py-1.5 rounded-full text-xs font-semibold mb-4 ${
+                header.control === "Public" 
+                  ? "bg-emerald-400/30 text-emerald-100 dark:bg-emerald-500/20 dark:text-emerald-300 border border-emerald-400/40 dark:border-emerald-500/30" 
+                  : header.control?.includes("Private") 
+                  ? "bg-sky-400/30 text-sky-100 dark:bg-blue-500/20 dark:text-blue-300 border border-sky-400/40 dark:border-blue-500/30"
+                  : "bg-white/20 text-white/90 dark:bg-slate-500/20 dark:text-slate-300 border border-white/30 dark:border-slate-500/30"
+              }`}>
+                {header.control}
               </span>
-            ))}
-          </div>
-        ) : (
-          <div className="text-xs text-amber-600 italic">
-            No top concept data available.
-          </div>
-        )}
-
-        <div className="mt-3 flex flex-wrap gap-6 text-sm">
-          <div>
-            <div className="text-xs text-amber-800 font-semibold">
-              h-index
-            </div>
-            <div className="text-xl font-bold text-amber-950">
-              {hIndex ?? "N/A"}
-            </div>
-          </div>
-          <div>
-            <div className="text-xs text-amber-800 font-semibold">
-              i10-index
-            </div>
-            <div className="text-xl font-bold text-amber-950">
-              {i10Index ?? "N/A"}
+            )}
+            
+            {/* Institution Name */}
+            <h1 className="text-3xl md:text-4xl font-bold text-white mb-2 tracking-tight">
+              {header?.name ?? `Institution #${unitid}`}
+            </h1>
+            
+            {/* Location */}
+            {header?.city && header?.state && (
+              <div className="flex items-center gap-2 text-white/80 dark:text-slate-400 mb-6">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <span>{header.city}, {header.state}</span>
+              </div>
+            )}
+            
+            {/* Top Concepts */}
+            {topConcepts.length > 0 && (
+              <div className="mb-6">
+                <div className="text-xs text-white/60 dark:text-slate-500 uppercase tracking-wider font-semibold mb-2">Top Research Areas</div>
+                <div className="flex flex-wrap gap-2">
+                  {topConcepts.slice(0, 6).map((c) => (
+                    <span
+                      key={c}
+                      className="px-3 py-1.5 rounded-full bg-white/20 dark:bg-violet-500/20 text-white dark:text-violet-300 text-sm font-medium border border-white/30 dark:border-violet-500/30 backdrop-blur-sm"
+                    >
+                      {c}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            
+            {/* Research Metrics */}
+            <div className="flex flex-wrap gap-4">
+              <div className="bg-white/15 dark:bg-slate-700/50 backdrop-blur-sm rounded-xl px-5 py-3 border border-white/20 dark:border-slate-600/50">
+                <div className="text-xs text-white/70 dark:text-slate-400 font-medium">h-index</div>
+                <div className="text-2xl font-bold text-white">{hIndex ?? "N/A"}</div>
+              </div>
+              <div className="bg-white/15 dark:bg-slate-700/50 backdrop-blur-sm rounded-xl px-5 py-3 border border-white/20 dark:border-slate-600/50">
+                <div className="text-xs text-white/70 dark:text-slate-400 font-medium">i10-index</div>
+                <div className="text-2xl font-bold text-white">{i10Index ?? "N/A"}</div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded border border-transparent shadow-md hover:shadow-lg bg-gradient-to-r from-blue-100 to-indigo-100 p-3">
-            <div className="text-xs text-blue-700">Research Intensity</div>
-            <div className="mt-1 text-lg font-semibold text-blue-900">
-              {researchIntensity ?? "N/A"}
+        {/* Research Stats Grid */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {[
+            { label: "Research Intensity", value: researchIntensity, icon: "🔬" },
+            { label: "Citation Impact", value: citationImpact, icon: "📊" },
+            { label: "Research Productivity", value: researchProductivity, icon: "📈" },
+            { label: "Research Efficiency", value: researchEfficiency, icon: "⚡" },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="bg-white/60 dark:bg-slate-800/40 backdrop-blur-sm rounded-xl p-4 border border-slate-200/80 dark:border-slate-700/40 hover:shadow-lg hover:shadow-slate-200/50 dark:hover:shadow-none transition-all"
+            >
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-lg">{stat.icon}</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">{stat.label}</span>
+              </div>
+              <div className="text-2xl font-bold text-slate-800 dark:text-slate-100">
+                {stat.value ?? "N/A"}
+              </div>
             </div>
-          </div>
-          <div className="rounded border border-transparent shadow-md hover:shadow-lg bg-gradient-to-r from-blue-100 to-indigo-100 p-3">
-            <div className="text-xs text-blue-700">Citation Impact</div>
-            <div className="mt-1 text-lg font-semibold">
-              {citationImpact ?? "N/A"}
-            </div>
-          </div>
-          <div className="rounded border border-transparent shadow-md hover:shadow-lg bg-gradient-to-r from-blue-100 to-indigo-100 p-3">
-            <div className="text-xs text-blue-700">
-              Research Productivity
-            </div>
-            <div className="mt-1 text-lg font-semibold">
-              {researchProductivity ?? "N/A"}
-            </div>
-          </div>
-          <div className="rounded border border-transparent shadow-md hover:shadow-lg bg-gradient-to-r from-blue-100 to-indigo-100 p-3">
-            <div className="text-xs text-blue-700">
-              Research Efficiency
-            </div>
-            <div className="mt-1 text-lg font-semibold">
-              {researchEfficiency ?? "N/A"}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom KPI row: tuition / graduation / admission */}
-      <div className="grid gap-3 md:grid-cols-3">
-        {/* Tuition KPI */}
-        <div className="rounded-lg border border-cyan-100 bg-cyan-50 p-4 shadow-sm hover:shadow-md transition
-                        dark:border-cyan-900/50 dark:bg-slate-800/60 dark:hover:shadow-lg">
-          <div className="text-xs text-cyan-600 dark:text-cyan-400">
-            Tuition Fee ({tuitionKpi?.year ?? "—"})
-          </div>
-          <div className="mt-1 flex items-baseline gap-2 text-slate-800 dark:text-slate-100">
-            <div className="text-lg font-semibold">
-              {tuitionKpi
-                ? new Intl.NumberFormat("en-US", {
-                    style: "currency",
-                    currency: "USD",
-                    maximumFractionDigits: 0,
-                  }).format(tuitionKpi.current)
-                : "N/A"}
-            </div>
-            <TrendArrow delta={tuitionKpi?.delta} />
-          </div>
-          {tuitionKpi?.prevYear != null && (
-            <div className="mt-1 text-[15px] text-slate-500 dark:text-slate-400">
-              vs {tuitionKpi.prevYear}
-            </div>
-          )}
+          ))}
         </div>
 
-        {/* Graduation rate KPI */}
-        <div className="rounded-lg border border-cyan-100 bg-cyan-50 p-4 shadow-sm hover:shadow-md transition
-                        dark:border-cyan-900/50 dark:bg-slate-800/60 dark:hover:shadow-lg">
-          <div className="text-xs text-cyan-600 dark:text-cyan-400">
-            Graduation Rate ({gradKpi?.year ?? "—"})
-          </div>
-          <div className="mt-1 flex items-baseline gap-2 text-slate-800 dark:text-slate-100">
-            <div className="text-lg font-semibold">
-              {gradKpi ? `${(gradKpi.current * 100).toFixed(1)}%` : "N/A"}
+        {/* KPI Cards */}
+        <div className="grid gap-4 md:grid-cols-3">
+          {/* Tuition KPI */}
+          <div className="bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-900/20 dark:to-orange-900/20 rounded-xl p-5 border border-amber-200/50 dark:border-amber-700/30 shadow-sm hover:shadow-md transition-all">
+            <div className="flex items-center gap-2 mb-3">
+              <div className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-500/20 flex items-center justify-center">
+                <span className="text-amber-600 dark:text-amber-400">💰</span>
+              </div>
+              <span className="text-xs text-amber-700 dark:text-amber-400 font-medium uppercase tracking-wider">
+                Tuition Fee ({tuitionKpi?.year ?? "—"})
+              </span>
             </div>
-            <TrendArrow delta={gradKpi?.delta} />
-          </div>
-          {gradKpi?.prevYear != null && (
-            <div className="mt-1 text-[15px] text-slate-500 dark:text-slate-400">
-              vs {gradKpi.prevYear}
-            </div>
-          )}
-        </div>
-
-        {/* Admission rate KPI */}
-        <div className="rounded-lg border border-cyan-100 bg-cyan-50 p-4 shadow-sm hover:shadow-md transition
-                        dark:border-cyan-900/50 dark:bg-slate-800/60 dark:hover:shadow-lg">
-          <div className="text-xs text-cyan-600 dark:text-cyan-400">
-            Admission Rate ({admitKpi?.year ?? "—"})
-          </div>
-          <div className="mt-1 flex items-baseline gap-2 text-slate-800 dark:text-slate-100">
-            <div className="text-lg font-semibold">
-              {admitKpi ? `${(admitKpi.current * 100).toFixed(1)}%` : "N/A"}
-            </div>
-            <TrendArrow delta={admitKpi?.delta} />
-          </div>
-          {admitKpi?.prevYear != null && (
-            <div className="mt-1 text-[15px] text-slate-500 dark:text-slate-400">
-              vs {admitKpi.prevYear}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {years.length ? (
-        <ChartLayout leftWidth={0.6} baseHeight={360} gapRem={1}>
-          <ChartLayout.Panel side="left" heightRatio={0.8}>
-            {(height) =>
-              years.length && hasData(tuitionData) ? (
-                <ApexChart
-                  type="area"
-                  title="Tuition & Fees Over Time"
-                  categories={years}
-                  series={[
-                    ...tuitionSeries,
-                    ...(isPublic
-                      ? [...avgPublicSeries]
-                      : isPrivate
-                      ? [...avgPrivateSeries]
-                      : [...avgPublicSeries, ...avgPrivateSeries]),
-                  ]}
-                  dashArray={mergeDash(
-                    tuitionDash,
-                    isPublic
-                      ? avgPublicDash
-                      : isPrivate
-                      ? avgPrivateDash
-                      : mergeDash(avgPublicDash, avgPrivateDash),
-                  )}
-                  height={height}
-                  colors={[
-                    ...repeatColor(COLORS.tuition, tuitionSeries.length),
-                    ...(isPublic
-                      ? repeatColor(COLORS.avgPublic, avgPublicSeries.length)
-                      : isPrivate
-                      ? repeatColor(COLORS.avgPrivate, avgPrivateSeries.length)
-                      : [
-                          ...repeatColor(COLORS.avgPublic, avgPublicSeries.length),
-                          ...repeatColor(COLORS.avgPrivate, avgPrivateSeries.length),
-                        ]),
-                  ]}
-                  customLegendItems={
-                    isPublic
-                      ? ["Tuition & Fees", "Avg Public Tuition"]
-                      : isPrivate
-                      ? ["Tuition & Fees", "Avg Private Tuition"]
-                      : ["Tuition & Fees", "Avg Public Tuition", "Avg Private Tuition"]
-                  }
-                  customLegendColors={
-                    isPublic
-                      ? [COLORS.tuition, COLORS.avgPublic]
-                      : isPrivate
-                      ? [COLORS.tuition, COLORS.avgPrivate]
-                      : [COLORS.tuition, COLORS.avgPublic, COLORS.avgPrivate]
-                  }
-                  yFormatter={(val: number) => {
-                    if (val == null || Number.isNaN(val)) return "";
-                    return new Intl.NumberFormat("en-US", {
-                      maximumFractionDigits: 0,
-                    }).format(val);
-                  }}
-                />
-              ) : (
-                <div className="text-sm text-gray-400">
-                  No tuition data available.
-                </div>
-              )
-            }
-          </ChartLayout.Panel>
-
-          {/* Enrollment */}
-          <ChartLayout.Panel side="right" heightRatio={0.5}>
-            {(height) =>
-              years.length && hasData(enrollData) ? (
-                <ApexChart
-                  type="area"
-                  title="Total Enrollment Over Time"
-                  categories={years}
-                  series={enrollSeries}
-                  dashArray={enrollDash}
-                  height={height}
-                  colors={[
-                    COLORS.enrollment,
-                    ...(enrollSeries.length > 1 ? [COLORS.enrollment] : []),
-                  ]}
-                  customLegendItems={["Total Enrollment"]}
-                  customLegendColors={[COLORS.enrollment]}
-                  yFormatter={(val: number) => {
-                    if (val == null || Number.isNaN(val)) return "";
-                    return new Intl.NumberFormat("en-US", {
-                      maximumFractionDigits: 0,
-                    }).format(val);
-                  }}
-                />
-              ) : (
-                <div className="text-sm text-gray-400">
-                  No enrollment data available.
-                </div>
-              )
-            }
-          </ChartLayout.Panel>
-
-          {/* Graduation */}
-          <ChartLayout.Panel side="right" heightRatio={0.5}>
-            {(height) =>
-              years.length && hasData(gradData) ? (
-                <ApexChart
-                  type="area"
-                  title="Graduation Rate Over Time"
-                  categories={years}
-                  colors={[
-                    COLORS.graduation,
-                    ...(gradSeries.length > 1 ? [COLORS.graduation] : []),
-                  ]}
-                  series={[...gradSeries]}
-                  dashArray={gradDash}
-                  height={height}
-                  customLegendItems={["Graduation Rate (%)"]}
-                  customLegendColors={[COLORS.graduation]}
-                  yFormatter={(val: number) => {
-                    if (val == null || Number.isNaN(val)) return "";
-                    return `${val}`;
-                  }}
-                />
-              ) : (
-                <div className="text-sm text-gray-400">
-                  No graduation rate data available.
-                </div>
-              )
-            }
-          </ChartLayout.Panel>
-
-          {/* SAT */}
-          <ChartLayout.Panel side="right" heightRatio={0.7}>
-            {(height) =>
-              years.length && hasData(sat_math_25th || sat_rw_25th) ? (
-                <ApexChart
-                  type="area"
-                  title="SAT Composition"
-                  categories={years}
-                  series={satSeries}
-                  dashArray={satDash}
-                  height={height}
-                  colors={[
-                    COLORS.sat[0],
-                    COLORS.sat[0],
-                    COLORS.sat[1],
-                    COLORS.sat[1],
-                    COLORS.sat[2],
-                    COLORS.sat[2],
-                    COLORS.sat[3],
-                    COLORS.sat[3],
-                  ]}
-                  customLegendItems={[
-                    "SAT Math 25th",
-                    "SAT Math 75th",
-                    "SAT RW 25th",
-                    "SAT RW 75th",
-                  ]}
-                  customLegendColors={[
-                    COLORS.sat[0],
-                    COLORS.sat[1],
-                    COLORS.sat[2],
-                    COLORS.sat[3],
-                  ]}
-                  yFormatter={(val: number) => {
-                    if (val == null || Number.isNaN(val)) return "";
-                    return new Intl.NumberFormat("en-US", {
-                      maximumFractionDigits: 0,
-                    }).format(val);
-                  }}
-                />
-              ) : (
-                <div className="text-sm text-gray-400">
-                  No SAT data available.
-                </div>
-              )
-            }
-          </ChartLayout.Panel>
-
-          {/* ACT */}
-          <ChartLayout.Panel side="right" heightRatio={0.7}>
-            {(height) =>
-              years.length && hasData(act_comp_25th || act_eng_25th) ? (
-                <ApexChart
-                  type="area"
-                  title="ACT Composition"
-                  categories={years}
-                  series={actSeries}
-                  dashArray={actDash}
-                  height={height}
-                  colors={[
-                    COLORS.act[0],
-                    COLORS.act[0],
-                    COLORS.act[1],
-                    COLORS.act[1],
-                    COLORS.act[2],
-                    COLORS.act[2],
-                    COLORS.act[3],
-                    COLORS.act[3],
-                  ]}
-                  customLegendItems={[
-                    "ACT Comp 25th",
-                    "ACT Comp 75th",
-                    "ACT Eng 25th",
-                    "ACT Eng 75th",
-                  ]}
-                  customLegendColors={[
-                    COLORS.act[0],
-                    COLORS.act[1],
-                    COLORS.act[2],
-                    COLORS.act[3],
-                  ]}
-                  yFormatter={(val: number) => {
-                    if (val == null || Number.isNaN(val)) return "";
-                    return new Intl.NumberFormat("en-US", {
-                      maximumFractionDigits: 0,
-                    }).format(val);
-                  }}
-                />
-              ) : (
-                <div className="text-sm text-gray-400">
-                  No ACT data available.
-                </div>
-              )
-            }
-          </ChartLayout.Panel>
-
-          {/* Gender */}
-          <ChartLayout.Panel side="left" heightRatio={0.8}>
-            {(height) =>
-              years.length &&
-              hasData(femaleData) &&
-              hasData(maleData) ? (
-                <ApexChart
-                  type="area"
-                  title="Gender Composition Over Time"
-                  categories={years}
-                  series={genderSeries}
-                  dashArray={genderDash}
-                  height={height}
-                  colors={[
-                    COLORS.gender[0],
-                    ...(genderSeries.length > 1 ? [COLORS.gender[0]] : []),
-                    COLORS.gender[1],
-                    ...(genderSeries.length > 3 ? [COLORS.gender[1]] : []),
-                  ]}
-                  customLegendItems={["Female (%)", "Male (%)"]}
-                  customLegendColors={[COLORS.gender[0], COLORS.gender[1]]}
-                  yFormatter={(val: number) => {
-                    if (val == null || Number.isNaN(val)) return "";
-                    return `${(val * 100).toFixed(0)}%`;
-                  }}
-                />
-              ) : (
-                <div className="text-sm text-gray-400">
-                  No gender composition data available.
-                </div>
-              )
-            }
-          </ChartLayout.Panel>
-
-          {/* Admissions bar */}
-          <ChartLayout.Panel side="left" heightRatio={1}>
-            {(height) =>
-              hasData(totalApplicants) &&
-              hasData(admittedCount) &&
-              hasData(enrolledCount) ? (
-                <ApexChart
-                  type="bar"
-                  title="Admissions Data"
-                  categories={years}
-                  series={[
-                    {
-                      name: "Applicants",
-                      data: totalApplicants ?? [],
-                    },
-                    {
-                      name: "Admitted (est.)",
-                      data: admittedCount ?? [],
-                    },
-                    {
-                      name: "Enrolled (est.)",
-                      data: enrolledCount ?? [],
-                    },
-                  ]}
-                  height={height}
-                  colors={COLORS.admissions}
-                  yFormatter={(val: number) => {
-                    if (val == null || Number.isNaN(val)) return "";
-                    return new Intl.NumberFormat("en-US", {
-                      maximumFractionDigits: 0,
-                    }).format(val);
-                  }}
-                />
-              ) : (
-                <div className="text-sm text-gray-400">
-                  No application/admission data available.
-                </div>
-              )
-            }
-          </ChartLayout.Panel>
-
-          {/* Degree composition pie */}
-          <ChartLayout.Panel side="right" heightRatio={0.8}>
-            {(height) =>
-              hasData(degreePieDataByYear) && degreePieYearOptions.length ? (
-                <ApexChart
-                  type="pie"
-                  title="Degree Majors Composition"
-                  categories={[]}
-                  series={[]}
-                  height={height}
-                  yearOptions={degreePieYearOptions}
-                  dataByYear={degreePieDataByYear ?? undefined} 
-                  colors={[...COLORS.degree]}
-                />
-              ) : (
-                <div className="text-sm text-gray-400">
-                  No degree composition data available.
-                </div>
-              )
-            }
-          </ChartLayout.Panel>
-
-          {/* Diverging per-FTE Revenue vs Expense (year-switchable) */}
-          <ChartLayout.Panel side="left" heightRatio={0.9}>
-            {(height) =>
-              years.length &&
-              fteDivergingYearOptions.length &&
-              Object.keys(fteDivergingDataByYear).length ? (
-                <ApexChart
-                  type="bar"
-                  title="Core Revenues vs Expenses per FTE"
-                  // categories/series will be supplied by dataByYear + yearOptions
-                  categories={[]}
-                  series={[]}
-                  height={height}
-                  colors={[COLORS.revenue]}
-                  horizontal
-                  showZeroLine
-                  yearOptions={fteDivergingYearOptions}
-                  dataByYear={fteDivergingDataByYear}
-                  yFormatter={(val: number) => {
-                    if (val == null || Number.isNaN(val)) return "";
-                    return new Intl.NumberFormat("en-US", {
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-amber-900 dark:text-amber-100">
+                {tuitionKpi
+                  ? new Intl.NumberFormat("en-US", {
                       style: "currency",
                       currency: "USD",
                       maximumFractionDigits: 0,
-                    }).format(val);
-                  }}
-                />
-              ) : (
-                <div className="text-sm text-gray-400">
-                  No revenue/expense per FTE data available for diverging chart.
-                </div>
-              )
-            }
-          </ChartLayout.Panel>   
+                    }).format(tuitionKpi.current)
+                  : "N/A"}
+              </span>
+              <TrendArrow delta={tuitionKpi?.delta} />
+            </div>
+            {tuitionKpi?.prevYear != null && (
+              <div className="mt-1 text-sm text-amber-600/80 dark:text-amber-400/60">
+                vs {tuitionKpi.prevYear}
+              </div>
+            )}
+          </div>
 
-          {/* Library item pie */}
-          <ChartLayout.Panel side="right" heightRatio={0.5}>
-            {(height) =>
-              hasData(library_item) && degreePieYearOptions.length ? (
-                <ApexChart
-                  type="pie"
-                  title="Library Item Composition"
-                  categories={[]}
-                  series={[]}
-                  height={height}
-                  yearOptions={degreePieYearOptions}
-                  dataByYear={library_item ?? undefined} 
-                  colors={[COLORS.library[0], COLORS.library[1]]}
-                />
-              ) : (
-                <div className="text-sm text-gray-400">
-                  No library item data available.
-                </div>
-              )
-            }
-          </ChartLayout.Panel>
+          {/* Graduation KPI */}
+          <div className="bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 rounded-xl p-5 border border-emerald-200/50 dark:border-emerald-700/30 shadow-sm hover:shadow-md transition-all">
+            <div className="flex items-center gap-2 mb-3">
+              <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-500/20 flex items-center justify-center">
+                <span className="text-emerald-600 dark:text-emerald-400">🎓</span>
+              </div>
+              <span className="text-xs text-emerald-700 dark:text-emerald-400 font-medium uppercase tracking-wider">
+                Graduation Rate ({gradKpi?.year ?? "—"})
+              </span>
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-emerald-900 dark:text-emerald-100">
+                {gradKpi ? `${(gradKpi.current * 100).toFixed(1)}%` : "N/A"}
+              </span>
+              <TrendArrow delta={gradKpi?.delta} />
+            </div>
+            {gradKpi?.prevYear != null && (
+              <div className="mt-1 text-sm text-emerald-600/80 dark:text-emerald-400/60">
+                vs {gradKpi.prevYear}
+              </div>
+            )}
+          </div>
 
-        </ChartLayout>
-      ) : (
-        <div className="text-sm text-gray-500">
-          No time series available for this institution.
+          {/* Admission KPI */}
+          <div className="bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-xl p-5 border border-blue-200/50 dark:border-blue-700/30 shadow-sm hover:shadow-md transition-all">
+            <div className="flex items-center gap-2 mb-3">
+              <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center">
+                <span className="text-blue-600 dark:text-blue-400">📋</span>
+              </div>
+              <span className="text-xs text-blue-700 dark:text-blue-400 font-medium uppercase tracking-wider">
+                Admission Rate ({admitKpi?.year ?? "—"})
+              </span>
+            </div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-blue-900 dark:text-blue-100">
+                {admitKpi ? `${(admitKpi.current * 100).toFixed(1)}%` : "N/A"}
+              </span>
+              <TrendArrow delta={admitKpi?.delta} />
+            </div>
+            {admitKpi?.prevYear != null && (
+              <div className="mt-1 text-sm text-blue-600/80 dark:text-blue-400/60">
+                vs {admitKpi.prevYear}
+              </div>
+            )}
+          </div>
         </div>
-      )}
+
+        {/* Charts Section */}
+        {years.length ? (
+          <div className="bg-white/60 dark:bg-slate-800/40 backdrop-blur-sm rounded-2xl border border-slate-200/80 dark:border-slate-700/40 p-6 shadow-sm">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="w-1.5 h-8 bg-gradient-to-b from-violet-500 to-cyan-500 rounded-full" />
+              <h2 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Analytics & Trends</h2>
+            </div>
+            
+            <ChartLayout leftWidth={0.6} baseHeight={360} gapRem={1}>
+              <ChartLayout.Panel side="left" heightRatio={0.8}>
+                {(height) =>
+                  years.length && hasData(tuitionData) ? (
+                    <ApexChart
+                      type="area"
+                      title="Tuition & Fees Over Time"
+                      categories={years}
+                      series={[
+                        ...tuitionSeries,
+                        ...(isPublic
+                          ? [...avgPublicSeries]
+                          : isPrivate
+                          ? [...avgPrivateSeries]
+                          : [...avgPublicSeries, ...avgPrivateSeries]),
+                      ]}
+                      dashArray={mergeDash(
+                        tuitionDash,
+                        isPublic
+                          ? avgPublicDash
+                          : isPrivate
+                          ? avgPrivateDash
+                          : mergeDash(avgPublicDash, avgPrivateDash),
+                      )}
+                      height={height}
+                      colors={[
+                        ...repeatColor(COLORS.tuition, tuitionSeries.length),
+                        ...(isPublic
+                          ? repeatColor(COLORS.avgPublic, avgPublicSeries.length)
+                          : isPrivate
+                          ? repeatColor(COLORS.avgPrivate, avgPrivateSeries.length)
+                          : [
+                              ...repeatColor(COLORS.avgPublic, avgPublicSeries.length),
+                              ...repeatColor(COLORS.avgPrivate, avgPrivateSeries.length),
+                            ]),
+                      ]}
+                      customLegendItems={
+                        isPublic
+                          ? ["Tuition & Fees", "Avg Public Tuition"]
+                          : isPrivate
+                          ? ["Tuition & Fees", "Avg Private Tuition"]
+                          : ["Tuition & Fees", "Avg Public Tuition", "Avg Private Tuition"]
+                      }
+                      customLegendColors={
+                        isPublic
+                          ? [COLORS.tuition, COLORS.avgPublic]
+                          : isPrivate
+                          ? [COLORS.tuition, COLORS.avgPrivate]
+                          : [COLORS.tuition, COLORS.avgPublic, COLORS.avgPrivate]
+                      }
+                      yFormatter={(val: number) => {
+                        if (val == null || Number.isNaN(val)) return "";
+                        return new Intl.NumberFormat("en-US", {
+                          maximumFractionDigits: 0,
+                        }).format(val);
+                      }}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-slate-400">
+                      No tuition data available.
+                    </div>
+                  )
+                }
+              </ChartLayout.Panel>
+
+              <ChartLayout.Panel side="right" heightRatio={0.5}>
+                {(height) =>
+                  years.length && hasData(enrollData) ? (
+                    <ApexChart
+                      type="area"
+                      title="Total Enrollment Over Time"
+                      categories={years}
+                      series={enrollSeries}
+                      dashArray={enrollDash}
+                      height={height}
+                      colors={[
+                        COLORS.enrollment,
+                        ...(enrollSeries.length > 1 ? [COLORS.enrollment] : []),
+                      ]}
+                      customLegendItems={["Total Enrollment"]}
+                      customLegendColors={[COLORS.enrollment]}
+                      yFormatter={(val: number) => {
+                        if (val == null || Number.isNaN(val)) return "";
+                        return new Intl.NumberFormat("en-US", {
+                          maximumFractionDigits: 0,
+                        }).format(val);
+                      }}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-slate-400">
+                      No enrollment data available.
+                    </div>
+                  )
+                }
+              </ChartLayout.Panel>
+
+              <ChartLayout.Panel side="right" heightRatio={0.5}>
+                {(height) =>
+                  years.length && hasData(gradData) ? (
+                    <ApexChart
+                      type="area"
+                      title="Graduation Rate Over Time"
+                      categories={years}
+                      colors={[
+                        COLORS.graduation,
+                        ...(gradSeries.length > 1 ? [COLORS.graduation] : []),
+                      ]}
+                      series={[...gradSeries]}
+                      dashArray={gradDash}
+                      height={height}
+                      customLegendItems={["Graduation Rate (%)"]}
+                      customLegendColors={[COLORS.graduation]}
+                      yFormatter={(val: number) => {
+                        if (val == null || Number.isNaN(val)) return "";
+                        return `${val}`;
+                      }}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-slate-400">
+                      No graduation rate data available.
+                    </div>
+                  )
+                }
+              </ChartLayout.Panel>
+
+              <ChartLayout.Panel side="right" heightRatio={0.7}>
+                {(height) =>
+                  years.length && hasData(sat_math_25th || sat_rw_25th) ? (
+                    <ApexChart
+                      type="area"
+                      title="SAT Composition"
+                      categories={years}
+                      series={satSeries}
+                      dashArray={satDash}
+                      height={height}
+                      colors={[
+                        COLORS.sat[0],
+                        COLORS.sat[0],
+                        COLORS.sat[1],
+                        COLORS.sat[1],
+                        COLORS.sat[2],
+                        COLORS.sat[2],
+                        COLORS.sat[3],
+                        COLORS.sat[3],
+                      ]}
+                      customLegendItems={[
+                        "SAT Math 25th",
+                        "SAT Math 75th",
+                        "SAT RW 25th",
+                        "SAT RW 75th",
+                      ]}
+                      customLegendColors={[
+                        COLORS.sat[0],
+                        COLORS.sat[1],
+                        COLORS.sat[2],
+                        COLORS.sat[3],
+                      ]}
+                      yFormatter={(val: number) => {
+                        if (val == null || Number.isNaN(val)) return "";
+                        return new Intl.NumberFormat("en-US", {
+                          maximumFractionDigits: 0,
+                        }).format(val);
+                      }}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-slate-400">
+                      No SAT data available.
+                    </div>
+                  )
+                }
+              </ChartLayout.Panel>
+
+              <ChartLayout.Panel side="right" heightRatio={0.7}>
+                {(height) =>
+                  years.length && hasData(act_comp_25th || act_eng_25th) ? (
+                    <ApexChart
+                      type="area"
+                      title="ACT Composition"
+                      categories={years}
+                      series={actSeries}
+                      dashArray={actDash}
+                      height={height}
+                      colors={[
+                        COLORS.act[0],
+                        COLORS.act[0],
+                        COLORS.act[1],
+                        COLORS.act[1],
+                        COLORS.act[2],
+                        COLORS.act[2],
+                        COLORS.act[3],
+                        COLORS.act[3],
+                      ]}
+                      customLegendItems={[
+                        "ACT Comp 25th",
+                        "ACT Comp 75th",
+                        "ACT Eng 25th",
+                        "ACT Eng 75th",
+                      ]}
+                      customLegendColors={[
+                        COLORS.act[0],
+                        COLORS.act[1],
+                        COLORS.act[2],
+                        COLORS.act[3],
+                      ]}
+                      yFormatter={(val: number) => {
+                        if (val == null || Number.isNaN(val)) return "";
+                        return new Intl.NumberFormat("en-US", {
+                          maximumFractionDigits: 0,
+                        }).format(val);
+                      }}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-slate-400">
+                      No ACT data available.
+                    </div>
+                  )
+                }
+              </ChartLayout.Panel>
+
+              <ChartLayout.Panel side="left" heightRatio={0.8}>
+                {(height) =>
+                  years.length &&
+                  hasData(femaleData) &&
+                  hasData(maleData) ? (
+                    <ApexChart
+                      type="area"
+                      title="Gender Composition Over Time"
+                      categories={years}
+                      series={genderSeries}
+                      dashArray={genderDash}
+                      height={height}
+                      colors={[
+                        COLORS.gender[0],
+                        ...(genderSeries.length > 1 ? [COLORS.gender[0]] : []),
+                        COLORS.gender[1],
+                        ...(genderSeries.length > 3 ? [COLORS.gender[1]] : []),
+                      ]}
+                      customLegendItems={["Female (%)", "Male (%)"]}
+                      customLegendColors={[COLORS.gender[0], COLORS.gender[1]]}
+                      yFormatter={(val: number) => {
+                        if (val == null || Number.isNaN(val)) return "";
+                        return `${(val * 100).toFixed(0)}%`;
+                      }}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-slate-400">
+                      No gender composition data available.
+                    </div>
+                  )
+                }
+              </ChartLayout.Panel>
+
+              <ChartLayout.Panel side="left" heightRatio={1}>
+                {(height) =>
+                  hasData(totalApplicants) &&
+                  hasData(admittedCount) &&
+                  hasData(enrolledCount) ? (
+                    <ApexChart
+                      type="bar"
+                      title="Admissions Data"
+                      categories={years}
+                      series={[
+                        {
+                          name: "Applicants",
+                          data: totalApplicants ?? [],
+                        },
+                        {
+                          name: "Admitted (est.)",
+                          data: admittedCount ?? [],
+                        },
+                        {
+                          name: "Enrolled (est.)",
+                          data: enrolledCount ?? [],
+                        },
+                      ]}
+                      height={height}
+                      colors={COLORS.admissions}
+                      yFormatter={(val: number) => {
+                        if (val == null || Number.isNaN(val)) return "";
+                        return new Intl.NumberFormat("en-US", {
+                          maximumFractionDigits: 0,
+                        }).format(val);
+                      }}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-slate-400">
+                      No application/admission data available.
+                    </div>
+                  )
+                }
+              </ChartLayout.Panel>
+
+              <ChartLayout.Panel side="right" heightRatio={0.8}>
+                {(height) =>
+                  hasData(degreePieDataByYear) && degreePieYearOptions.length ? (
+                    <ApexChart
+                      type="pie"
+                      title="Degree Majors Composition"
+                      categories={[]}
+                      series={[]}
+                      height={height}
+                      yearOptions={degreePieYearOptions}
+                      dataByYear={degreePieDataByYear ?? undefined} 
+                      colors={[...COLORS.degree]}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-slate-400">
+                      No degree composition data available.
+                    </div>
+                  )
+                }
+              </ChartLayout.Panel>
+
+              <ChartLayout.Panel side="left" heightRatio={0.9}>
+                {(height) =>
+                  years.length &&
+                  fteDivergingYearOptions.length &&
+                  Object.keys(fteDivergingDataByYear).length ? (
+                    <ApexChart
+                      type="bar"
+                      title="Core Revenues vs Expenses per FTE"
+                      categories={[]}
+                      series={[]}
+                      height={height}
+                      colors={[COLORS.revenue]}
+                      horizontal
+                      showZeroLine
+                      yearOptions={fteDivergingYearOptions}
+                      dataByYear={fteDivergingDataByYear}
+                      yFormatter={(val: number) => {
+                        if (val == null || Number.isNaN(val)) return "";
+                        return new Intl.NumberFormat("en-US", {
+                          style: "currency",
+                          currency: "USD",
+                          maximumFractionDigits: 0,
+                        }).format(val);
+                      }}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-slate-400">
+                      No revenue/expense per FTE data available.
+                    </div>
+                  )
+                }
+              </ChartLayout.Panel>   
+
+              <ChartLayout.Panel side="right" heightRatio={0.5}>
+                {(height) =>
+                  hasData(library_item) && degreePieYearOptions.length ? (
+                    <ApexChart
+                      type="pie"
+                      title="Library Item Composition"
+                      categories={[]}
+                      series={[]}
+                      height={height}
+                      yearOptions={degreePieYearOptions}
+                      dataByYear={library_item ?? undefined} 
+                      colors={[COLORS.library[0], COLORS.library[1]]}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center h-full text-slate-400">
+                      No library item data available.
+                    </div>
+                  )
+                }
+              </ChartLayout.Panel>
+
+            </ChartLayout>
+          </div>
+        ) : (
+          <div className="bg-white/60 dark:bg-slate-800/40 backdrop-blur-sm rounded-2xl border border-slate-200/80 dark:border-slate-700/40 p-12 text-center">
+            <svg className="w-16 h-16 text-slate-300 dark:text-slate-600 mx-auto mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+            <p className="text-slate-500 dark:text-slate-400 text-lg">No time series available for this institution.</p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

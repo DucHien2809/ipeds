@@ -321,12 +321,43 @@ export async function loadData(): Promise<DataStore> {
 export async function searchInstitutions(
   q: string,
   page: number,
-  pageSize: number
+  pageSize: number,
 ) {
   const index = await loadIndexJson();
-  const ql = q.toLowerCase();
 
-  const hits = index.filter((i) => i.name.toLowerCase().includes(ql));
+  // Normalize query: lowercase + remove accents
+  const normalize = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/\p{Diacritic}/gu, "")
+      .toLowerCase();
+
+  const qNorm = normalize(q.trim());
+
+  // If empty query, just paginate all
+  const source = index.map((i) => ({
+    ...i,
+    nameNorm: normalize(i.name),
+    cityNorm: normalize(i.city ?? ""),
+    stateNorm: normalize(i.state ?? ""),
+  }));
+
+  let hits = source;
+  if (qNorm) {
+    // Priority: prefix match on name > contains on name > contains on city/state
+    const prefix = hits.filter((i) => i.nameNorm.startsWith(qNorm));
+    const nameContains = hits.filter(
+      (i) => !prefix.includes(i) && i.nameNorm.includes(qNorm),
+    );
+    const locationContains = hits.filter(
+      (i) =>
+        !prefix.includes(i) &&
+        !nameContains.includes(i) &&
+        (i.cityNorm.includes(qNorm) || i.stateNorm.includes(qNorm)),
+    );
+    hits = [...prefix, ...nameContains, ...locationContains];
+  }
+
   const total = hits.length;
   const start = Math.max(0, (page - 1) * pageSize);
   const pageItems = hits.slice(start, start + pageSize);
