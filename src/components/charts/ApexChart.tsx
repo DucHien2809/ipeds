@@ -49,6 +49,10 @@ export interface ApexChartProps {
   truncateCategoryLabels?: boolean;
   maxCategoryLabelLength?: number;
   hideXAxisLabels?: boolean;
+  dashArray?: number[];
+  showPredHint?: boolean;
+  customLegendItems?: string[];
+  customLegendColors?: string[];
 }
 
 export default function ApexChart({
@@ -70,6 +74,10 @@ export default function ApexChart({
   truncateCategoryLabels = false,
   maxCategoryLabelLength = 14,
   hideXAxisLabels = false,
+  dashArray,
+  showPredHint = false,
+  customLegendItems,
+  customLegendColors,
 }: ApexChartProps) {
   const [selectedYear, setSelectedYear] = useState<string | null>(() => {
     if (yearOptions && yearOptions.length > 0 && dataByYear) {
@@ -137,6 +145,9 @@ export default function ApexChart({
         animations: { enabled: true },
         stacked: stacked && !hasNegative,
         stackType: stacked && !hasNegative ? stackType : undefined,
+        // Connect segments across nulls to avoid visual gaps between actual/pred
+        // when data is split into multiple series.
+        connectNullData: true,
       },
       grid: { strokeDashArray: 3 },
       tooltip: {
@@ -145,7 +156,21 @@ export default function ApexChart({
       },
       legend: hideLegend
         ? { show: false }
-        : { position: "top", horizontalAlign: "left" },
+        : {
+            position: "top",
+            horizontalAlign: "left",
+            ...(customLegendItems
+              ? {
+                  customLegendItems,
+                  markers: {
+                    fillColors:
+                      customLegendColors && customLegendColors.length
+                        ? customLegendColors
+                        : colors,
+                  },
+                }
+              : {}),
+          },
       dataLabels: { enabled: false },
       colors,
     };
@@ -253,10 +278,19 @@ export default function ApexChart({
             },
           };
 
+    const strokeCfg =
+      type === "boxPlot"
+        ? { width: 1 }
+        : {
+            curve: "smooth",
+            width: 2,
+            // Optional dashed strokes per series (e.g., predictions)
+            ...(dashArray ? { dashArray } : {}),
+          };
+
     return {
       ...base,
-      stroke:
-        type === "boxPlot" ? { width: 1 } : { curve: "smooth", width: 2 },
+      stroke: strokeCfg,
       xaxis: {
         categories: computedCategories,
         labels: hideXAxisLabels
@@ -309,6 +343,7 @@ export default function ApexChart({
 
   const enableYearSwitch =
     !!yearOptions && yearOptions.length > 0 && !!dataByYear;
+  const hasPredDash = !!dashArray && dashArray.some((d) => d > 0);
 
   return (
     <div className="min-w-0">
@@ -321,19 +356,40 @@ export default function ApexChart({
           <div />
         )}
 
-        {enableYearSwitch && (
-          <select
-            className="rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 dark:bg-slate-800 dark:border-slate-600 dark:text-slate-100"
-            value={selectedYear ?? ""}
-            onChange={(e) => setSelectedYear(e.target.value)}
-          >
-            {yearOptions!.map((year) => (
-              <option key={year} value={year}>
-                {year}
-              </option>
-            ))}
-          </select>
-        )}
+        <div className="flex items-center gap-3">
+          {hasPredDash && showPredHint && (
+            <div className="flex items-center gap-2 text-[11px] text-gray-500 dark:text-gray-300">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-0.5 w-4 bg-current" />
+                Actual
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span
+                  className="h-0.5 w-4"
+                  style={{
+                    borderBottom: "1px dashed currentColor",
+                    transform: "translateY(-0.5px)",
+                  }}
+                />
+                Pred
+              </span>
+            </div>
+          )}
+
+          {enableYearSwitch && (
+            <select
+              className="rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-700 dark:bg-slate-800 dark:border-slate-600 dark:text-slate-100"
+              value={selectedYear ?? ""}
+              onChange={(e) => setSelectedYear(e.target.value)}
+            >
+              {yearOptions!.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
       </div>
 
       <Chart

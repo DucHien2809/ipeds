@@ -192,10 +192,10 @@ export async function loadData(): Promise<DataStore> {
   if (CACHE) return CACHE;
 
   CACHE = (async () => {
-    const file = path.join(process.cwd(), "data", "ipeds_clean.csv");
-    const raw = await readFile(file, "utf8");
+    const baseFile = path.join(process.cwd(), "data", "ipeds_clean.csv");
+    const raw = await readFile(baseFile, "utf8");
 
-    // Parse CSV
+    // Parse CSV (base)
     const parsed = Papa.parse<CsvRow>(raw, {
       header: true,
       skipEmptyLines: true,
@@ -209,6 +209,39 @@ export async function loadData(): Promise<DataStore> {
     const rows0 = parsed.data;
     if (!rows0.length) throw new Error("CSV is empty or headers not found.");
 
+    // Optionally merge predicted data (years 2024-2025) from ipeds_predicted_ultimate.csv
+    const predictedFile = path.join(
+      process.cwd(),
+      "data",
+      "ipeds_predicted_ultimate.csv",
+    );
+    let predictedRows: CsvRow[] = [];
+    try {
+      const predRaw = await readFile(predictedFile, "utf8");
+      const predParsed = Papa.parse<CsvRow>(predRaw, {
+        header: true,
+        skipEmptyLines: true,
+        dynamicTyping: false,
+      });
+      if (predParsed.errors?.length) {
+        console.warn(
+          "CSV parse warning for ipeds_predicted_ultimate.csv:",
+          predParsed.errors[0].message,
+        );
+      }
+      // Keep only 2024-2025; drop 2026+
+      predictedRows = predParsed.data.filter((r) => {
+        const y = toNumberOrNull((r as any)["year"]);
+        return y != null && y >= 2024 && y <= 2025;
+      });
+    } catch (err) {
+      // If file missing or unreadable, continue with base data only
+      console.warn("Predicted CSV not loaded:", err);
+    }
+
+    // Merge base + predicted
+    const combinedRows = [...rows0, ...predictedRows];
+
     const headers = Object.keys(rows0[0] as object);
 
     if (!headers.includes("institution") || !headers.includes("year")) {
@@ -219,7 +252,7 @@ export async function loadData(): Promise<DataStore> {
       headers.filter(isLikelyNumericHeader)
     );
 
-    const rows: CsvRow[] = rows0.map((r) => {
+    const rows: CsvRow[] = combinedRows.map((r) => {
       const out: CsvRow = {};
       for (const k of headers) {
         if (k === "institution") {

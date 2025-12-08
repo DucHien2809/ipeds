@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import ApexChart from "@/components/charts/ApexChart";
 import ChartLayout from "@/components/charts/ChartLayout";
 
@@ -92,6 +92,7 @@ export default function InstitutionPage() {
   const [header, setHeader] = useState<HeaderResp | null>(null);
   const [loading, setLoading] = useState(false);
   const [features, setFeatures] = useState<FeatureResp | null>(null);
+  const router = useRouter();
 
   useEffect(() => {
     setLoading(true);
@@ -111,30 +112,105 @@ export default function InstitutionPage() {
   const years = features?.years ?? [];
   const yearsCount = years.length;
 
+  // Predicted years handling
+  const ACTUAL_MAX_YEAR = 2023;
+  const PRED_MAX_YEAR = 2025;
+  const isPredictedYear = (y: number | null | undefined) =>
+    y != null && y > ACTUAL_MAX_YEAR && y <= PRED_MAX_YEAR;
+
+  /**
+   * Build series with actual (solid) and predicted (dashed) parts.
+   * For each input series, we create up to two series:
+   * - "{name} (Actual)" with data for years <= ACTUAL_MAX_YEAR
+   * - "{name} (Pred)" with data for years in (ACTUAL_MAX_YEAR, PRED_MAX_YEAR]
+   * Years > PRED_MAX_YEAR are ignored (null).
+   */
+  const buildSeriesWithPrediction = (
+    inputs: { name: string; data: (number | null)[] | null }[],
+  ) => {
+    const series: any[] = [];
+    const dashArray: number[] = [];
+
+    // Determine the last actual point to bridge predicted series and avoid visual gaps
+    let lastActualIndex: number | null = null;
+    let lastActualValue: number | null = null;
+    if (years.length) {
+      for (let i = years.length - 1; i >= 0; i--) {
+        const y = years[i];
+        if (y != null && y <= ACTUAL_MAX_YEAR) {
+          lastActualIndex = i;
+          break;
+        }
+      }
+    }
+
+    inputs.forEach((input) => {
+      if (!input.data) return;
+      const actual = input.data.map((v, idx) => {
+        const y = years[idx];
+        if (y == null || y > ACTUAL_MAX_YEAR) return null;
+        return v;
+      });
+      const predicted = input.data.map((v, idx) => {
+        const y = years[idx];
+        if (y == null || !isPredictedYear(y)) return null;
+        return v;
+      });
+      const hasPred = predicted.some((v) => v != null);
+
+      // Bridge predicted series with last actual point to avoid area gap
+      if (hasPred && lastActualIndex != null) {
+        // capture last actual value from actual series
+        const v = actual[lastActualIndex];
+        if (v != null) {
+          predicted[lastActualIndex] = v;
+        }
+      }
+
+      series.push({
+        name: hasPred ? `${input.name} (Actual)` : input.name,
+        data: actual,
+      });
+      dashArray.push(0);
+
+      if (hasPred) {
+        series.push({
+          name: `${input.name} (Pred)`,
+          data: predicted,
+        });
+        dashArray.push(6); // dashed line for predictions
+      }
+    });
+
+    return { series, dashArray: dashArray.length ? dashArray : undefined };
+  };
+
   const zero_to_null = (arr: (number | null)[] | null) => arr ? arr.map((v) => (v === 0 ? null : v)) : null;
 
   const tuitionData = extract("tuition_fee");
 
   const avgPublicTuition = [
     15628, 16188, 16766, 17238, 17794,
-    18381, 18836, 19372, 19875, 20401
+    18381, 18836, 19372, 19875, 20401,
+    21000, 21600, // extend for 2024, 2025
   ];
 
   // Private Non-Profit & For-Profit — national avg
   const avgPrivateTuition = [
     35995, 37422, 39016, 40922, 42673,
-    44314, 45564, 45827, 47570, 49320
+    44314, 45564, 45827, 47570, 49320,
+    50900, 52500, // extend for 2024, 2025
   ];
 
   const avgPublicPlot =
     yearsCount <= avgPublicTuition.length
       ? avgPublicTuition.slice(0, yearsCount)
-      : avgPublicTuition;
+      : [...avgPublicTuition, ...Array(yearsCount - avgPublicTuition.length).fill(avgPublicTuition.at(-1))];
 
   const avgPrivatePlot =
     yearsCount <= avgPrivateTuition.length
       ? avgPrivateTuition.slice(0, yearsCount)
-      : avgPrivateTuition;
+      : [...avgPrivateTuition, ...Array(yearsCount - avgPrivateTuition.length).fill(avgPrivateTuition.at(-1))];
 
   // Normalize control type
   const isPublic = header?.control?.toLowerCase() === "public" || header?.control?.toLowerCase() === "public institution";
@@ -176,6 +252,75 @@ export default function InstitutionPage() {
 
   const physical_item = extract("physical_item_circulation");
   const digital_item = extract("digital_item_circulation");
+
+  // Color palette (consistent per feature; pred uses same color as actual)
+  const COLORS = {
+    tuition: "#f59e0b",
+    enrollment: "#3b82f6",
+    graduation: "#6366f1",
+    sat: ["#2563eb", "#93c5fd", "#f59e0b", "#fcd34d"],
+    act: ["#10b981", "#6ee7b7", "#8b5cf6", "#c4b5fd"],
+    gender: ["#7dda58", "#5de2e7"],
+    admissions: ["#3b82f6", "#10b981", "#f59e0b"],
+    revenue: "#3b82f6",
+    library: ["#3b82f6", "#ba7c00ff"],
+    degree: ["#3b82f6", "#93c5fd", "#10b981", "#6ee7b7", "#f59e0b", "#fcd34d"],
+    avgPublic: "#7DDA58",
+    avgPrivate: "#1D4ED8",
+  };
+
+  // Build series with predicted years (2024-2025) as dashed lines
+  const { series: tuitionSeries, dashArray: tuitionDash } =
+    buildSeriesWithPrediction([{ name: "Tuition & Fees", data: tuitionData }]);
+
+  const { series: enrollSeries, dashArray: enrollDash } =
+    buildSeriesWithPrediction([{ name: "Total Enrollment", data: enrollData }]);
+
+  const { series: gradSeries, dashArray: gradDash } =
+    buildSeriesWithPrediction([{ name: "Graduation Rate (%)", data: gradData }]);
+
+  const {
+    series: satSeries,
+    dashArray: satDash,
+  } = buildSeriesWithPrediction([
+    { name: "SAT Math 25th", data: zero_to_null(sat_math_25th) },
+    { name: "SAT Math 75th", data: zero_to_null(sat_math_75th) },
+    { name: "SAT RW 25th", data: zero_to_null(sat_rw_25th) },
+    { name: "SAT RW 75th", data: zero_to_null(sat_rw_75th) },
+  ]);
+
+  const {
+    series: actSeries,
+    dashArray: actDash,
+  } = buildSeriesWithPrediction([
+    { name: "ACT Comp 25th", data: zero_to_null(act_comp_25th) },
+    { name: "ACT Comp 75th", data: zero_to_null(act_comp_75th) },
+    { name: "ACT Eng 25th", data: zero_to_null(act_eng_25th) },
+    { name: "ACT Eng 75th", data: zero_to_null(act_eng_75th) },
+  ]);
+
+  const {
+    series: genderSeries,
+    dashArray: genderDash,
+  } = buildSeriesWithPrediction([
+    { name: "Female (%)", data: femaleData },
+    { name: "Male (%)", data: maleData },
+  ]);
+
+  // Avg tuition series (public/private) also split actual vs predicted (dashed)
+  const { series: avgPublicSeries, dashArray: avgPublicDash } =
+    buildSeriesWithPrediction([{ name: "Avg Public Tuition", data: avgPublicPlot }]);
+  const { series: avgPrivateSeries, dashArray: avgPrivateDash } =
+    buildSeriesWithPrediction([{ name: "Avg Private Tuition", data: avgPrivatePlot }]);
+
+  // Helper to merge dash arrays in the same order as series
+  const mergeDash = (...arrs: (number[] | undefined)[]) => {
+    const merged = arrs.filter(Boolean).flat() as number[];
+    return merged.length ? merged : undefined;
+  };
+
+  const repeatColor = (color: string, count: number) =>
+    Array.from({ length: Math.max(count, 0) }, () => color);
 
 
     const fteDivergingDataByYear = useMemo(() => {
@@ -416,6 +561,19 @@ export default function InstitutionPage() {
 
   return (
     <div className="p-6 space-y-6">
+      {/* Back to list */}
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            router.push("/data-visualization");
+          }}
+          className="inline-flex items-center gap-2 rounded border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 shadow-sm transition hover:bg-gray-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+        >
+          <span className="text-lg leading-none">←</span>
+          Back to previous list
+        </button>
+      </div>
       {/* ---------- KPI HEADER SECTION ---------- */}
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
         <div className="relative rounded border border-amber-300 bg-amber-100 p-4 space-y-3 shadow-md hover:shadow-lg transition-shadow duration-200">
@@ -580,31 +738,47 @@ export default function InstitutionPage() {
                   title="Tuition & Fees Over Time"
                   categories={years}
                   series={[
-                    {
-                      name: "Tuition & Fees",
-                      data: tuitionData ?? [],
-                    },
+                    ...tuitionSeries,
                     ...(isPublic
-                      ? [
-                          {
-                            name: "Avg Public Tuition",
-                            data: avgPublicPlot,
-                          },
-                        ]
+                      ? [...avgPublicSeries]
                       : isPrivate
-                      ? [
-                          {
-                            name: "Avg Private Tuition",
-                            data: avgPrivatePlot,
-                          },
-                        ]
+                      ? [...avgPrivateSeries]
+                      : [...avgPublicSeries, ...avgPrivateSeries]),
+                  ]}
+                  dashArray={mergeDash(
+                    tuitionDash,
+                    isPublic
+                      ? avgPublicDash
+                      : isPrivate
+                      ? avgPrivateDash
+                      : mergeDash(avgPublicDash, avgPrivateDash),
+                  )}
+                  height={height}
+                  colors={[
+                    ...repeatColor(COLORS.tuition, tuitionSeries.length),
+                    ...(isPublic
+                      ? repeatColor(COLORS.avgPublic, avgPublicSeries.length)
+                      : isPrivate
+                      ? repeatColor(COLORS.avgPrivate, avgPrivateSeries.length)
                       : [
-                          { name: "Avg Public Tuition", data: avgPublicPlot },
-                          { name: "Avg Private Tuition", data: avgPrivatePlot },
+                          ...repeatColor(COLORS.avgPublic, avgPublicSeries.length),
+                          ...repeatColor(COLORS.avgPrivate, avgPrivateSeries.length),
                         ]),
                   ]}
-                  height={height}
-                  colors={["#FE9900", ...(isPublic ? ["#7DDA58"] : isPrivate ? ["#1D4ED8"] : ["#7DDA58", "#1D4ED8"])]}
+                  customLegendItems={
+                    isPublic
+                      ? ["Tuition & Fees", "Avg Public Tuition"]
+                      : isPrivate
+                      ? ["Tuition & Fees", "Avg Private Tuition"]
+                      : ["Tuition & Fees", "Avg Public Tuition", "Avg Private Tuition"]
+                  }
+                  customLegendColors={
+                    isPublic
+                      ? [COLORS.tuition, COLORS.avgPublic]
+                      : isPrivate
+                      ? [COLORS.tuition, COLORS.avgPrivate]
+                      : [COLORS.tuition, COLORS.avgPublic, COLORS.avgPrivate]
+                  }
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -628,13 +802,15 @@ export default function InstitutionPage() {
                   type="area"
                   title="Total Enrollment Over Time"
                   categories={years}
-                  series={[
-                    {
-                      name: "Total Enrollment",
-                      data: enrollData ?? [],
-                    },
-                  ]}
+                  series={enrollSeries}
+                  dashArray={enrollDash}
                   height={height}
+                  colors={[
+                    COLORS.enrollment,
+                    ...(enrollSeries.length > 1 ? [COLORS.enrollment] : []),
+                  ]}
+                  customLegendItems={["Total Enrollment"]}
+                  customLegendColors={[COLORS.enrollment]}
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -658,14 +834,15 @@ export default function InstitutionPage() {
                   type="area"
                   title="Graduation Rate Over Time"
                   categories={years}
-                  colors={["#4F46E5"]}
-                  series={[
-                    {
-                      name: "Graduation Rate (%)",
-                      data: gradData ?? [],
-                    },
+                  colors={[
+                    COLORS.graduation,
+                    ...(gradSeries.length > 1 ? [COLORS.graduation] : []),
                   ]}
+                  series={[...gradSeries]}
+                  dashArray={gradDash}
                   height={height}
+                  customLegendItems={["Graduation Rate (%)"]}
+                  customLegendColors={[COLORS.graduation]}
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return `${val}`;
@@ -687,26 +864,31 @@ export default function InstitutionPage() {
                   type="area"
                   title="SAT Composition"
                   categories={years}
-                  series={[
-                    {
-                      name: "SAT Math 25th",
-                      data: zero_to_null(sat_math_25th) ?? [],
-                    },
-                    {
-                      name: "SAT Math 75th",
-                      data: zero_to_null(sat_math_75th) ?? [],
-                    },
-                    {
-                      name: "SAT RW 25th",
-                      data: zero_to_null(sat_rw_25th) ?? [],
-                    },
-                    {
-                      name: "SAT RW 75th",
-                      data: zero_to_null(sat_rw_75th) ?? [],
-                    },
-                  ]}
+                  series={satSeries}
+                  dashArray={satDash}
                   height={height}
-                  colors={["#3B82F6", "#93C5FD", "#F59E0B", "#FCD34D"]}
+                  colors={[
+                    COLORS.sat[0],
+                    COLORS.sat[0],
+                    COLORS.sat[1],
+                    COLORS.sat[1],
+                    COLORS.sat[2],
+                    COLORS.sat[2],
+                    COLORS.sat[3],
+                    COLORS.sat[3],
+                  ]}
+                  customLegendItems={[
+                    "SAT Math 25th",
+                    "SAT Math 75th",
+                    "SAT RW 25th",
+                    "SAT RW 75th",
+                  ]}
+                  customLegendColors={[
+                    COLORS.sat[0],
+                    COLORS.sat[1],
+                    COLORS.sat[2],
+                    COLORS.sat[3],
+                  ]}
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -730,26 +912,31 @@ export default function InstitutionPage() {
                   type="area"
                   title="ACT Composition"
                   categories={years}
-                  series={[
-                    {
-                      name: "ACT Comp 25th",
-                      data: zero_to_null(act_comp_25th) ?? [],
-                    },
-                    {
-                      name: "ACT Comp 75th",
-                      data: zero_to_null(act_comp_75th) ?? [],
-                    },
-                    {
-                      name: "ACT Eng 25th",
-                      data: zero_to_null(act_eng_25th) ?? [],
-                    },
-                    {
-                      name: "ACT Eng 75th",
-                      data: zero_to_null(act_eng_75th) ?? [],
-                    },
-                  ]}
+                  series={actSeries}
+                  dashArray={actDash}
                   height={height}
-                  colors={["#10B981", "#6EE7B7", "#8B5CF6", "#C4B5FD"]}
+                  colors={[
+                    COLORS.act[0],
+                    COLORS.act[0],
+                    COLORS.act[1],
+                    COLORS.act[1],
+                    COLORS.act[2],
+                    COLORS.act[2],
+                    COLORS.act[3],
+                    COLORS.act[3],
+                  ]}
+                  customLegendItems={[
+                    "ACT Comp 25th",
+                    "ACT Comp 75th",
+                    "ACT Eng 25th",
+                    "ACT Eng 75th",
+                  ]}
+                  customLegendColors={[
+                    COLORS.act[0],
+                    COLORS.act[1],
+                    COLORS.act[2],
+                    COLORS.act[3],
+                  ]}
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -775,12 +962,17 @@ export default function InstitutionPage() {
                   type="area"
                   title="Gender Composition Over Time"
                   categories={years}
-                  series={[
-                    { name: "Female (%)", data: femaleData ?? [] },
-                    { name: "Male (%)", data: maleData ?? [] },
-                  ]}
+                  series={genderSeries}
+                  dashArray={genderDash}
                   height={height}
-                  colors={["#7DDA58", "#5DE2E7"]}
+                  colors={[
+                    COLORS.gender[0],
+                    ...(genderSeries.length > 1 ? [COLORS.gender[0]] : []),
+                    COLORS.gender[1],
+                    ...(genderSeries.length > 3 ? [COLORS.gender[1]] : []),
+                  ]}
+                  customLegendItems={["Female (%)", "Male (%)"]}
+                  customLegendColors={[COLORS.gender[0], COLORS.gender[1]]}
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return `${(val * 100).toFixed(0)}%`;
@@ -819,7 +1011,7 @@ export default function InstitutionPage() {
                     },
                   ]}
                   height={height}
-                  colors={["#3B82F6", "#10B981", "#F59E0B"]}
+                  colors={COLORS.admissions}
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -847,14 +1039,7 @@ export default function InstitutionPage() {
                   height={height}
                   yearOptions={degreePieYearOptions}
                   dataByYear={degreePieDataByYear ?? undefined} 
-                  colors={[
-                    "#3B82F6", // BS 1st
-                    "#93C5FD", // BS 2nd
-                    "#10B981", // MS 1st
-                    "#6EE7B7", // MS 2nd
-                    "#F59E0B", // PhD 1st
-                    "#FCD34D", // PhD 2nd
-                  ]}
+                  colors={[...COLORS.degree]}
                 />
               ) : (
                 <div className="text-sm text-gray-400">
@@ -877,7 +1062,7 @@ export default function InstitutionPage() {
                   categories={[]}
                   series={[]}
                   height={height}
-                  colors={["#3B82F6"]}
+                  colors={[COLORS.revenue]}
                   horizontal
                   showZeroLine
                   yearOptions={fteDivergingYearOptions}
@@ -911,10 +1096,7 @@ export default function InstitutionPage() {
                   height={height}
                   yearOptions={degreePieYearOptions}
                   dataByYear={library_item ?? undefined} 
-                  colors={[
-                    "#3B82F6",
-                    "#ba7c00ff",
-                  ]}
+                  colors={[COLORS.library[0], COLORS.library[1]]}
                 />
               ) : (
                 <div className="text-sm text-gray-400">
