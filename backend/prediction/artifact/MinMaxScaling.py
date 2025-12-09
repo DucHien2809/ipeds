@@ -2,8 +2,11 @@ import pandas as pd
 import numpy as np
 from sklearn.preprocessing import LabelEncoder
 import joblib
+from pathlib import Path
 
-min_max_scaler = joblib.load('backend/prediction/artifact/scaler.pkl')
+# Lấy đường dẫn tuyệt đối đến file scaler.pkl (cùng thư mục với file này)
+scaler_path = Path(__file__).parent / 'scaler.pkl'
+min_max_scaler = joblib.load(scaler_path)
 
 # Định nghĩa các cột chuẩn từ Data_Final.csv
 EXPECTED_COLUMNS = [

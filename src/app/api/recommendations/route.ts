@@ -761,6 +761,31 @@ function buildTagsAndExplanation(
   return { safetyBand: safety, tags, explanation };
 }
 
+// Early filter: removes institutions that clearly don't match BEFORE expensive scoring
+function earlyFilter(
+  inst: InstitutionFeatures,
+  financial: FinancialProfile,
+  personal: PersonalPreferences,
+): boolean {
+  // 1. Control type filter (Public/Private)
+  if (!passesControlFilter(inst, personal)) return false;
+
+  // 2. Region filter
+  if (!passesRegionFilter(inst, personal)) return false;
+
+  // 3. Max tuition hard limit - skip expensive scoring if way over budget
+  if (financial.maxTuition != null && inst.tuition_fee != null) {
+    if (inst.tuition_fee > financial.maxTuition * 1.5) return false;
+  }
+
+  // 4. Budget sanity check - skip if tuition is more than 3x budget
+  if (inst.tuition_fee != null && inst.tuition_fee > financial.budgetPerYear * 3) {
+    return false;
+  }
+
+  return true;
+}
+
 export async function POST(req: NextRequest) {
   let payload: RecommendationRequest;
   try {
@@ -773,25 +798,25 @@ export async function POST(req: NextRequest) {
   }
 
   const allInstitutions: InstitutionFeatures[] = await getAllInstitutionFeatures();
-  console.log(
-    "Sample controls:",
-    allInstitutions.slice(0, 10).map((inst) => ({
-      name: inst.name,
-      controlRaw: inst.control,
-      controlNorm: normalizeControl(inst.control as any),
-    })),
+
+  // Early filtering - O(n) pass to eliminate obvious non-matches
+  const candidates = allInstitutions.filter((inst) =>
+    earlyFilter(inst, payload.financial, payload.personal)
   );
 
-  const institutions = allInstitutions.filter((inst) =>passesControlFilter(inst, payload.personal) && passesRegionFilter(inst, payload.personal));
-
-
+  // Pre-compute weights once
   const weights = computeWeights(payload.personal);
 
-  const rawRecs = institutions.map((inst) => {
+  // Score remaining candidates
+  const scored: { inst: InstitutionFeatures; fitScore: number; breakdown: FitBreakdown }[] = [];
+
+  for (const inst of candidates) {
     const academicFit = scoreAcademic(inst, payload.academic);
     const financialFit = scoreFinancial(inst, payload.financial, payload.personal);
 
-    if (roundTo(financialFit, 1) < 10) return null;
+    // Skip if financial fit is too low
+    if (financialFit < 10) continue;
+
     const gradSuccess = scoreGraduation(inst);
     const campusMatch = scoreCampus(inst, payload.personal, payload.financial);
     const researchMatch = scoreResearch(inst, payload.academic);
@@ -805,15 +830,29 @@ export async function POST(req: NextRequest) {
       weights.research * researchMatch +
       weights.prestige * prestige;
 
-    const breakdown: FitBreakdown = {
-      academicFit: roundTo(academicFit, 1),
-      financialFit: roundTo(financialFit, 1),
-      gradSuccess: roundTo(gradSuccess, 1),
-      campusMatch: roundTo(campusMatch, 1),
-      researchMatch: roundTo(researchMatch, 1),
-      prestige: roundTo(prestige, 1),
-    };
+    scored.push({
+      inst,
+      fitScore,
+      breakdown: {
+        academicFit: roundTo(academicFit, 1),
+        financialFit: roundTo(financialFit, 1),
+        gradSuccess: roundTo(gradSuccess, 1),
+        campusMatch: roundTo(campusMatch, 1),
+        researchMatch: roundTo(researchMatch, 1),
+        prestige: roundTo(prestige, 1),
+      },
+    });
+  }
 
+  // Sort by fitScore descending
+  scored.sort((a, b) => b.fitScore - a.fitScore);
+
+  // Take top K and build full response objects only for those
+  const topK = payload.topK && payload.topK > 0 ? payload.topK : 20;
+  const topCandidates = scored.slice(0, topK);
+
+  // Build full recommendation objects only for top results
+  const recommendations: UniversityRecommendation[] = topCandidates.map(({ inst, fitScore, breakdown }) => {
     const { safetyBand, tags, explanation } = buildTagsAndExplanation(
       inst,
       breakdown,
@@ -843,21 +882,11 @@ export async function POST(req: NextRequest) {
       breakdown,
       explanation,
       institutionPath: `/institution/${inst.unitid}`,
-    } satisfies UniversityRecommendation;
+    };
   });
 
-  const recommendations = rawRecs.filter(
-    (r): r is UniversityRecommendation => r !== null
-  );
-
-
-  // sort by fitScore descending
-  recommendations.sort((a, b) => b.fitScore - a.fitScore);
-
-  const topK = payload.topK && payload.topK > 0 ? payload.topK : 20;
-
   const body: RecommendationResponse = {
-    recommendations: recommendations.slice(0, topK),
+    recommendations,
   };
 
   return NextResponse.json(body, { status: 200 });

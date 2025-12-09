@@ -17,6 +17,14 @@ type InstitutionIndexRow = {
 let INDEX_JSON_CACHE: Promise<InstitutionIndexRow[]> | null = null;
 let FEATURES_JSON_CACHE: Promise<InstitutionFeatures[]> | null = null;
 
+// Cache for normalized index to avoid re-normalizing on every search
+type NormalizedIndexRow = InstitutionIndexRow & {
+  nameNorm: string;
+  cityNorm: string;
+  stateNorm: string;
+};
+let NORMALIZED_INDEX_CACHE: NormalizedIndexRow[] | null = null;
+
 async function loadIndexJson(): Promise<InstitutionIndexRow[]> {
   if (INDEX_JSON_CACHE) return INDEX_JSON_CACHE;
 
@@ -318,44 +326,66 @@ export async function loadData(): Promise<DataStore> {
   return CACHE;
 }
 
-export async function searchInstitutions(
-  q: string,
-  page: number,
-  pageSize: number,
-) {
+// Normalize function: lowercase + remove accents
+const normalize = (s: string): string =>
+  s
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+
+// Get or create normalized index cache
+async function getNormalizedIndex(): Promise<NormalizedIndexRow[]> {
+  if (NORMALIZED_INDEX_CACHE) {
+    return NORMALIZED_INDEX_CACHE;
+  }
+
   const index = await loadIndexJson();
-
-  // Normalize query: lowercase + remove accents
-  const normalize = (s: string) =>
-    s
-      .normalize("NFD")
-      .replace(/\p{Diacritic}/gu, "")
-      .toLowerCase();
-
-  const qNorm = normalize(q.trim());
-
-  // If empty query, just paginate all
-  const source = index.map((i) => ({
+  NORMALIZED_INDEX_CACHE = index.map((i) => ({
     ...i,
     nameNorm: normalize(i.name),
     cityNorm: normalize(i.city ?? ""),
     stateNorm: normalize(i.state ?? ""),
   }));
 
-  let hits = source;
+  return NORMALIZED_INDEX_CACHE;
+}
+
+export async function searchInstitutions(
+  q: string,
+  page: number,
+  pageSize: number,
+) {
+  const source = await getNormalizedIndex();
+  const qNorm = normalize(q.trim());
+
+  let hits: NormalizedIndexRow[] = [];
+  
   if (qNorm) {
-    // Priority: prefix match on name > contains on name > contains on city/state
-    const prefix = hits.filter((i) => i.nameNorm.startsWith(qNorm));
-    const nameContains = hits.filter(
-      (i) => !prefix.includes(i) && i.nameNorm.includes(qNorm),
-    );
-    const locationContains = hits.filter(
-      (i) =>
-        !prefix.includes(i) &&
-        !nameContains.includes(i) &&
-        (i.cityNorm.includes(qNorm) || i.stateNorm.includes(qNorm)),
-    );
-    hits = [...prefix, ...nameContains, ...locationContains];
+    // Use Sets for O(1) membership checks instead of O(n) array.includes()
+    const prefixMatches = new Set<NormalizedIndexRow>();
+    const nameContainsMatches = new Set<NormalizedIndexRow>();
+    const locationMatches = new Set<NormalizedIndexRow>();
+
+    // Single pass through source array - O(n) instead of multiple passes
+    for (const item of source) {
+      if (item.nameNorm.startsWith(qNorm)) {
+        prefixMatches.add(item);
+      } else if (item.nameNorm.includes(qNorm)) {
+        nameContainsMatches.add(item);
+      } else if (item.cityNorm.includes(qNorm) || item.stateNorm.includes(qNorm)) {
+        locationMatches.add(item);
+      }
+    }
+
+    // Combine results in priority order
+    hits = [
+      ...Array.from(prefixMatches),
+      ...Array.from(nameContainsMatches),
+      ...Array.from(locationMatches),
+    ];
+  } else {
+    // Empty query: return all
+    hits = source;
   }
 
   const total = hits.length;
@@ -563,6 +593,74 @@ export function getInstitutionFeature(header: InstitutionHeader) {
 
 export async function getAllInstitutionFeatures(): Promise<InstitutionFeatures[]> {
   return loadFeaturesJson();
+}
+
+let MAJORS_CACHE: Promise<string[]> | null = null;
+let COUNTRY_CODES_CACHE: Promise<string[]> | null = null;
+let TYPES_CACHE: Promise<string[]> | null = null;
+
+export async function getAllMajors(): Promise<string[]> {
+  if (MAJORS_CACHE) return MAJORS_CACHE;
+
+  MAJORS_CACHE = (async () => {
+    const features = await loadFeaturesJson();
+    const set = new Set<string>();
+
+    for (const inst of features) {
+      const concepts = inst.top_concepts;
+      if (!concepts || !Array.isArray(concepts)) continue;
+      for (const c of concepts) {
+        const v = String(c).trim();
+        if (v) set.add(v);
+      }
+    }
+
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  })();
+
+  return MAJORS_CACHE;
+}
+
+export async function getAllCountryCodes(): Promise<string[]> {
+  if (COUNTRY_CODES_CACHE) return COUNTRY_CODES_CACHE;
+
+  COUNTRY_CODES_CACHE = (async () => {
+    const csvPath = path.join(process.cwd(), "data", "ipeds_predicted_ultimate.csv");
+    const raw = await readFile(csvPath, "utf8");
+    const parsed = Papa.parse(raw, { header: true, skipEmptyLines: true });
+    const set = new Set<string>();
+    const rows = parsed.data as any[];
+    rows.forEach((row) => {
+      const c = row["country_code"];
+      if (!c) return;
+      const v = String(c).trim();
+      if (v) set.add(v);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  })();
+
+  return COUNTRY_CODES_CACHE;
+}
+
+export async function getAllTypes(): Promise<string[]> {
+  if (TYPES_CACHE) return TYPES_CACHE;
+
+  TYPES_CACHE = (async () => {
+    const csvPath = path.join(process.cwd(), "data", "ipeds_predicted_ultimate.csv");
+    const raw = await readFile(csvPath, "utf8");
+    const parsed = Papa.parse(raw, { header: true, skipEmptyLines: true });
+    const set = new Set<string>();
+    const rows = parsed.data as any[];
+    rows.forEach((row) => {
+      const t = row["type"];
+      if (!t) return;
+      const v = String(t).trim();
+      if (v) set.add(v);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  })();
+
+  return TYPES_CACHE;
 }
 
 

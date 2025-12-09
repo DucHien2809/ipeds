@@ -36,3 +36,9 @@ next-env.d.ts
 
 # models
 *.pkl
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python

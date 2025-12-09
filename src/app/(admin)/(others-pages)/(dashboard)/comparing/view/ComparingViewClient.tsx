@@ -1,48 +1,23 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import ApexChart from "@/components/charts/ApexChart";
 import ChartLayout from "@/components/charts/ChartLayout";
-
-type HeaderResp = {
-  unitid: number;
-  name: string;
-  city: string;
-  state: string;
-  sector: string;
-  level: string;
-  control: string;
-  latest: {
-    year: number | null;
-    vars: Record<string, any>;
-  };
-};
-
-type FeatureResp = {
-  years: number[];
-  features: Record<string, (number | null)[]>;
-  research: {
-    works_count: number | null;
-    cited_by_count: number | null;
-    h_index: number | null;
-    i10_index: number | null;
-    top_concepts: string | null | string[];
-    country_code: string | null;
-    type: string | null;
-    research_intensity: number | null;
-    citation_impact: number | null;
-    research_productivity: number | null;
-    research_efficiency: number | null;
-    missing_count: number | null;
-  } | null;
-};
 
 type InstBundle = {
   unitid: number;
   name: string;
+  city?: string;
+  state?: string;
+  level?: string;
+  control?: string;
   years: number[];
   features: Record<string, (number | null)[]>;
+};
+
+type BatchResponse = {
+  institutions: InstBundle[];
 };
 
 const hasData = (arr: (number | null)[] | null | undefined) =>
@@ -50,6 +25,66 @@ const hasData = (arr: (number | null)[] | null | undefined) =>
 
 const zeroToNull = (arr: (number | null)[] | null | undefined) =>
   arr ? arr.map((v) => (v === 0 ? null : v)) : null;
+
+const ACTUAL_MAX_YEAR = 2023;
+
+type MultiVar = {
+  years: number[];
+  series: { name: string; data: (number | null)[] }[];
+};
+
+function splitActualPred(
+  multi: MultiVar,
+  colorMap: Record<string, string>,
+) {
+  const dashArray: number[] = [];
+  const colors: string[] = [];
+  const series: { name: string; data: (number | null)[] }[] = [];
+  const legendItems: string[] = [];
+  const legendColors: string[] = [];
+
+  multi.series.forEach((s) => {
+    const color = colorMap[s.name] ?? "#3B82F6";
+    legendItems.push(s.name);
+    legendColors.push(color);
+
+    const actualData = multi.years.map((y, i) =>
+      y <= ACTUAL_MAX_YEAR ? s.data[i] ?? null : null,
+    );
+
+    const lastActualIdx = [...multi.years]
+      .map((y, idx) => ({ y, idx }))
+      .filter(({ y }) => y <= ACTUAL_MAX_YEAR)
+      .reverse()
+      .find(({ idx }) => s.data[idx] != null)?.idx;
+
+    const lastActualVal =
+      lastActualIdx !== undefined ? s.data[lastActualIdx] ?? null : null;
+
+    const predData = multi.years.map((y, i) => {
+      if (y > ACTUAL_MAX_YEAR) return s.data[i] ?? null;
+      if (y === ACTUAL_MAX_YEAR) return lastActualVal ?? null; // bridge to avoid gaps
+      return null;
+    });
+
+    const hasPred = multi.years.some(
+      (y, i) => y > ACTUAL_MAX_YEAR && s.data[i] != null,
+    );
+
+    // always push actual
+    series.push({ name: s.name, data: actualData });
+    colors.push(color);
+    dashArray.push(0);
+
+    if (hasPred) {
+      series.push({ name: s.name, data: predData });
+      colors.push(color);
+      dashArray.push(6);
+    }
+  });
+
+  return { years: multi.years, series, colors, dashArray, legendItems, legendColors };
+}
 
 function buildMultiVarSeries(
   bundles: InstBundle[],
@@ -82,6 +117,7 @@ function buildMultiVarSeries(
 
 export default function ComparingViewClient() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const idsParam = searchParams.get("ids") ?? "";
   const unitidStrings = idsParam
     .split(",")
@@ -91,6 +127,7 @@ export default function ComparingViewClient() {
   const [bundles, setBundles] = useState<InstBundle[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  
   const INST_COLOR_PALETTE = [
     "#2563EB", // blue
     "#DC2626", // red
@@ -110,6 +147,7 @@ export default function ComparingViewClient() {
     return map;
   }, [bundles]);
 
+  // Use batch endpoint for faster loading - single API call instead of multiple
   useEffect(() => {
     if (!unitidStrings.length) {
       setBundles([]);
@@ -119,35 +157,20 @@ export default function ComparingViewClient() {
     setLoading(true);
     setError(null);
 
-    Promise.all(
-      unitidStrings.map(async (idStr) => {
-        const uid = Number(idStr);
-        if (!Number.isFinite(uid)) {
-          throw new Error(`Invalid unitid: ${idStr}`);
-        }
-
-        const [headerRes, featuresRes] = await Promise.all([
-          fetch(`/api/institutions/${uid}`).then((r) => r.json()),
-          fetch(`/api/institutions/${uid}/features`).then((r) => r.json()),
-        ]);
-
-        const f = featuresRes as FeatureResp;
-
-        return {
-          unitid: uid,
-          name: (headerRes as HeaderResp)?.name ?? String(uid),
-          years: f.years ?? [],
-          features: f.features ?? {},
-        } satisfies InstBundle;
-      }),
-    )
-      .then((res) => {
-        setBundles(res);
-      })
-      .catch((e: any) => {
-        setError(
-          `Failed to load comparison data: ${e?.message ?? String(e)}`,
+    fetch(`/api/institutions/batch?ids=${encodeURIComponent(unitidStrings.join(","))}`)
+      .then((r) => r.json())
+      .then((data: BatchResponse) => {
+        const validBundles = data.institutions.filter(
+          (inst) => inst.name && inst.years?.length
         );
+        setBundles(validBundles);
+        
+        if (!validBundles.length) {
+          setError("No valid data found for the selected institutions.");
+        }
+      })
+      .catch((e: Error) => {
+        setError(`Failed to load comparison data: ${e?.message ?? String(e)}`);
       })
       .finally(() => setLoading(false));
   }, [idsParam]);
@@ -186,6 +209,23 @@ export default function ComparingViewClient() {
     [bundles],
   );
 
+  const tuitionSplit = useMemo(
+    () => splitActualPred(tuitionMulti, instColorMap),
+    [tuitionMulti, instColorMap],
+  );
+  const enrollSplit = useMemo(
+    () => splitActualPred(enrollMulti, instColorMap),
+    [enrollMulti, instColorMap],
+  );
+  const gradSplit = useMemo(
+    () => splitActualPred(gradMulti, instColorMap),
+    [gradMulti, instColorMap],
+  );
+  const femaleSplit = useMemo(
+    () => splitActualPred(femaleMulti, instColorMap),
+    [femaleMulti, instColorMap],
+  );
+
   const applicantsMulti = useMemo(
     () =>
       buildMultiVarSeries(
@@ -205,7 +245,7 @@ export default function ComparingViewClient() {
         return totalApplicants.map((a, i) =>
           a == null || pctAdmitted[i] == null
             ? null
-            : Math.round(a * (pctAdmitted[i] as number)),
+            : Math.round(a * (pctAdmitted[i] as number) / 100),
         );
       }),
     [bundles],
@@ -225,9 +265,9 @@ export default function ComparingViewClient() {
           pctEnrolled[i] == null
             ? null
             : Math.round(
-                a *
+                (a *
                   (pctAdmitted[i] as number) *
-                  (pctEnrolled[i] as number),
+                  (pctEnrolled[i] as number)) / 10000,
               ),
         );
       }),
@@ -273,11 +313,13 @@ export default function ComparingViewClient() {
       };
     }
 
-    // assume each bundle has the same years array, like before
-    const years = bundles[0].years ?? [];
+    const yearSet = new Set<number>();
+    bundles.forEach((b) => b.years.forEach((y) => yearSet.add(y)));
+    const years = Array.from(yearSet).sort((a, b) => a - b);
+
     const dataByYear: Record<string, { categories: (string | number)[]; series: any[] }> = {};
 
-    years.forEach((year, idx) => {
+    years.forEach((year) => {
       const categories: string[] = [];
       const rwVals: (number | null)[] = [];
       const mathVals: (number | null)[] = [];
@@ -290,17 +332,17 @@ export default function ComparingViewClient() {
 
         if (!rw25Arr || !rw75Arr || !m25Arr || !m75Arr) return;
 
-        const rw25 = rw25Arr[idx];
-        const rw75 = rw75Arr[idx];
-        const m25 = m25Arr[idx];
-        const m75 = m75Arr[idx];
+        const idx = b.years.indexOf(year);
+        const rw25 = idx >= 0 ? rw25Arr[idx] : null;
+        const rw75 = idx >= 0 ? rw75Arr[idx] : null;
+        const m25 = idx >= 0 ? m25Arr[idx] : null;
+        const m75 = idx >= 0 ? m75Arr[idx] : null;
 
         const medianRW =
           rw25 != null && rw75 != null ? (rw25 + rw75) / 2 : null;
         const medianMath =
           m25 != null && m75 != null ? (m25 + m75) / 2 : null;
 
-        // skip institution entirely if we have no data for that year
         if (medianRW == null && medianMath == null) return;
 
         categories.push(b.name);
@@ -439,17 +481,48 @@ export default function ComparingViewClient() {
 
   if (!unitidStrings.length) {
     return (
-      <div className="p-6 text-sm text-gray-600">
-        No institutions specified. Please go back to the comparing page and
-        choose at least two institutions.
+      <div className="min-h-[50vh] flex items-center justify-center p-6">
+        <div className="text-center space-y-4">
+          <div className="w-16 h-16 mx-auto rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
+            <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">No Institutions Selected</h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+              Go back to the comparing page and select at least two institutions.
+            </p>
+          </div>
+          <button
+            onClick={() => router.push("/comparing")}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
+            Select Institutions
+          </button>
+        </div>
       </div>
     );
   }
 
   if (loading && !bundles.length) {
     return (
-      <div className="p-6 text-sm text-gray-500">
-        Loading comparison data…
+      <div className="min-h-[50vh] flex items-center justify-center p-6">
+        <div className="text-center space-y-4">
+          <div className="relative w-16 h-16 mx-auto">
+            <div className="absolute inset-0 rounded-full border-4 border-indigo-200 dark:border-indigo-900"></div>
+            <div className="absolute inset-0 rounded-full border-4 border-transparent border-t-indigo-600 animate-spin"></div>
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Loading Comparison</h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+              Fetching data for {unitidStrings.length} institutions...
+            </p>
+          </div>
+        </div>
       </div>
     );
   }
@@ -460,44 +533,105 @@ export default function ComparingViewClient() {
     gradMulti.years.length;
 
   return (
-    <div className="p-6 space-y-6">
-      <h1 className="text-2xl font-semibold dark:text-gray-300">Institution Comparison</h1>
+    <div className="p-6 space-y-6 max-w-[1600px] mx-auto">
+      {/* Header Section */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-500 p-6 shadow-xl">
+        <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4xIj48cGF0aCBkPSJNMzYgMzRjMC0yLjIgMS44LTQgNC00czQgMS44IDQgNC0xLjggNC00IDQtNC0xLjgtNC00eiIvPjwvZz48L2c+PC9zdmc+')] opacity-30"></div>
+        <div className="relative flex items-center justify-between flex-wrap gap-4">
+          <div className="flex items-center gap-4">
+            <button
+              onClick={() => router.push("/comparing")}
+              className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur hover:bg-white/30 flex items-center justify-center transition-colors"
+            >
+              <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+              </svg>
+            </button>
+            <div>
+              <h1 className="text-2xl font-bold text-white tracking-tight">Institution Comparison</h1>
+              <p className="text-white/80 text-sm mt-1">
+                Comparing {bundles.length} institutions side by side
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
 
-      <div className="text-xs text-gray-600 dark:text-gray-400">
-        Comparing:&nbsp;
-        {bundles.map((b, i) => (
-          <span key={b.unitid}>
-            {i > 0 && ", "}
-            <span className="font-semibold">{b.name}</span>
-          </span>
+      {/* Institution Cards */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {bundles.map((b, idx) => (
+          <div
+            key={b.unitid}
+            className="relative rounded-xl border bg-white dark:bg-gray-900 p-4 shadow-sm hover:shadow-md transition-shadow"
+            style={{ borderColor: INST_COLOR_PALETTE[idx % INST_COLOR_PALETTE.length] + "40" }}
+          >
+            <div className="flex items-start gap-3">
+              <div
+                className="w-10 h-10 rounded-lg flex items-center justify-center text-white font-bold text-lg flex-shrink-0"
+                style={{ backgroundColor: INST_COLOR_PALETTE[idx % INST_COLOR_PALETTE.length] }}
+              >
+                {idx + 1}
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="font-semibold text-gray-900 dark:text-white text-sm truncate" title={b.name}>
+                  {b.name}
+                </h3>
+                {b.city && b.state && (
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                    {b.city}, {b.state}
+                  </p>
+                )}
+                <div className="flex items-center gap-2 mt-2">
+                  <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400">
+                    {b.years.length} years of data
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
         ))}
       </div>
 
       {error && (
-        <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-          {error}
+        <div className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-4 py-3">
+          <div className="w-8 h-8 rounded-full bg-red-100 dark:bg-red-900/50 flex items-center justify-center flex-shrink-0">
+            <svg className="w-4 h-4 text-red-600 dark:text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+          <span className="text-sm text-red-700 dark:text-red-300">{error}</span>
         </div>
       )}
 
       {!anyYears ? (
-        <div className="text-sm text-gray-500">
-          No time series data found for the selected institutions.
+        <div className="flex flex-col items-center justify-center py-16 text-center">
+          <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-4">
+            <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+            </svg>
+          </div>
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">No Time Series Data</h3>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 max-w-md">
+            The selected institutions don&apos;t have historical data available for comparison.
+          </p>
         </div>
       ) : (
         <ChartLayout leftWidth={0.6} baseHeight={360} gapRem={1}>
           {/* Tuition comparison */}
           <ChartLayout.Panel side="left" heightRatio={0.8}>
             {(height) =>
-              hasData(tuitionMulti.series.flatMap((s) => s.data)) ? (
+              hasData(tuitionSplit.series.flatMap((s) => s.data)) ? (
                 <ApexChart
                   type="area"
                   title="Tuition & Fees Over Time (Comparison)"
-                  categories={tuitionMulti.years}
-                  series={tuitionMulti.series}
+                  categories={tuitionSplit.years}
+                  series={tuitionSplit.series}
                   height={height}
-                  colors={tuitionMulti.series.map(
-                    (s) => instColorMap[s.name] ?? "#3B82F6",
-                  )}
+                  colors={tuitionSplit.colors}
+                  dashArray={tuitionSplit.dashArray}
+                  customLegendItems={tuitionSplit.legendItems}
+                  customLegendColors={tuitionSplit.legendColors}
+                  connectNullData
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -514,16 +648,18 @@ export default function ComparingViewClient() {
           </ChartLayout.Panel>
           <ChartLayout.Panel side="right" heightRatio={0.7}>
             {(height) =>
-              hasData(enrollMulti.series.flatMap((s) => s.data)) ? (
+              hasData(enrollSplit.series.flatMap((s) => s.data)) ? (
                 <ApexChart
                   type="area"
                   title="Total Enrollment Over Time (Comparison)"
-                  categories={enrollMulti.years}
-                  series={enrollMulti.series}
+                  categories={enrollSplit.years}
+                  series={enrollSplit.series}
                   height={height}
-                  colors={tuitionMulti.series.map(
-                    (s) => instColorMap[s.name] ?? "#3B82F6",
-                  )}
+                  colors={enrollSplit.colors}
+                  dashArray={enrollSplit.dashArray}
+                  customLegendItems={enrollSplit.legendItems}
+                  customLegendColors={enrollSplit.legendColors}
+                  connectNullData
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -541,16 +677,18 @@ export default function ComparingViewClient() {
 
           <ChartLayout.Panel side="right" heightRatio={0.8}>
             {(height) =>
-              hasData(gradMulti.series.flatMap((s) => s.data)) ? (
+              hasData(gradSplit.series.flatMap((s) => s.data)) ? (
                 <ApexChart
                   type="area"
                   title="Graduation Rate Over Time (Comparison)"
-                  categories={gradMulti.years}
-                  series={gradMulti.series}
+                  categories={gradSplit.years}
+                  series={gradSplit.series}
                   height={height}
-                  colors={tuitionMulti.series.map(
-                    (s) => instColorMap[s.name] ?? "#3B82F6",
-                  )}
+                  colors={gradSplit.colors}
+                  dashArray={gradSplit.dashArray}
+                  customLegendItems={gradSplit.legendItems}
+                  customLegendColors={gradSplit.legendColors}
+                  connectNullData
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return `${(val * 100).toFixed(1)}%`;
@@ -645,16 +783,18 @@ export default function ComparingViewClient() {
 
           <ChartLayout.Panel side="left" heightRatio={0.8}>
             {(height) =>
-              hasData(femaleMulti.series.flatMap((s) => s.data)) ? (
+              hasData(femaleSplit.series.flatMap((s) => s.data)) ? (
                 <ApexChart
                   type="area"
                   title="Female Enrollment Share Over Time (Comparison)"
-                  categories={femaleMulti.years}
-                  series={femaleMulti.series}
+                  categories={femaleSplit.years}
+                  series={femaleSplit.series}
                   height={height}
-                  colors={tuitionMulti.series.map(
-                    (s) => instColorMap[s.name] ?? "#3B82F6",
-                  )}
+                  colors={femaleSplit.colors}
+                  dashArray={femaleSplit.dashArray}
+                  customLegendItems={femaleSplit.legendItems}
+                  customLegendColors={femaleSplit.legendColors}
+                  connectNullData
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return `${(val * 100).toFixed(0)}%`;
