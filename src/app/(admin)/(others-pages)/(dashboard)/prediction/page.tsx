@@ -1,7 +1,8 @@
 "use client";
 import React, { useState, useRef, useMemo, useEffect } from "react";
 
-const API_BASE_URL = "http://localhost:8000";
+// Prediction API - uses Vercel serverless function (no external backend needed)
+// This works both in development and production on Vercel
 
 // ─────────────────────────────────────────────────────────────
 // Types
@@ -305,25 +306,32 @@ export default function PredictionPage() {
         model_name: selectedModel,
       };
 
-      const response = await fetch(`${API_BASE_URL}/predict`, {
+      // Use Vercel serverless function - no external backend needed
+      const response = await fetch("/api/predict", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP error! Status: ${response.status}`);
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `HTTP error! Status: ${response.status}`);
       }
 
       const data = await response.json();
+      
+      if (!data.success) {
+        throw new Error(data.error || "Prediction failed");
+      }
+      
       setPrediction(data.prediction);
 
       // Scroll to results
       setTimeout(() => {
         resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       }, 100);
-    } catch (err) {
-      setError("Failed to get prediction. Make sure the backend server is running.");
+    } catch (err: any) {
+      setError(err.message || "Failed to get prediction. Please try again.");
     } finally {
       setLoading(false);
     }

@@ -1,14 +1,11 @@
+import os
 import joblib
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-import os
 import uvicorn
-
-
-app = FastAPI()
 
 # Import các hàm tiền xử lý 
 from artifact.fill_na import fill_missing_values
@@ -17,10 +14,20 @@ from artifact.normalize_percent import normalize_percent_columns
 from artifact.MinMaxScaling import min_max_scale_and_encode
 
 
-# Cấu hình CORS
+app = FastAPI()
+
+# Cấu hình CORS - Allow local development and production URLs
+ALLOWED_ORIGINS = [
+    "http://localhost:3000",
+    "http://localhost:3001",
+    # Add your Vercel deployment URLs here when you deploy the backend
+    # Example: "https://ipeds-website.vercel.app",
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:3001"],  # Next.js ports
+    allow_origins=ALLOWED_ORIGINS,
+    allow_origin_regex=r"https://.*\.vercel\.app$",  # Allow all Vercel deployments
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

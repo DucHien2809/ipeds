@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "api/**/*.py",
+      "use": "@vercel/python"
+    },
+    {
+      "src": "package.json",
+      "use": "@vercel/next"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/api/predict",
+      "dest": "/api/predict.py"
+    }
+  ],
+  "functions": {
+    "api/predict.py": {
+      "memory": 1024,
+      "maxDuration": 30
+    }
+  }
+}
+

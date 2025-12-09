@@ -1,17 +1,13 @@
 import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
-import Papa from "papaparse";
 
 export async function GET() {
   try {
-    const csvPath = path.join(process.cwd(), "data", "Data_new_075.csv");
-    const csvContent = fs.readFileSync(csvPath, "utf-8");
-
-    const { data } = Papa.parse(csvContent, {
-      header: true,
-      skipEmptyLines: true,
-    });
+    // Load from JSON (faster than CSV parsing)
+    const jsonPath = path.join(process.cwd(), "data", "Data_new_075.json");
+    const jsonContent = fs.readFileSync(jsonPath, "utf-8");
+    const data = JSON.parse(jsonContent);
 
     // Extract unique institution names
     const institutions = Array.from(

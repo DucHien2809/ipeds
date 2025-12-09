@@ -2,7 +2,6 @@
 import { NextResponse } from "next/server";
 import { readFile } from "fs/promises";
 import path from "path";
-import Papa from "papaparse";
 
 type CsvRow = Record<string, string | number | null>;
 
@@ -74,9 +73,10 @@ async function loadStats() {
   if (CACHE) return CACHE;
 
   CACHE = (async () => {
-    const csvPath = path.join(process.cwd(), "data", "ipeds_clean.csv");
-    const raw = await readFile(csvPath, "utf-8");
-    const { data } = Papa.parse<CsvRow>(raw, { header: true, skipEmptyLines: true });
+    // Load from JSON (faster than CSV parsing)
+    const jsonPath = path.join(process.cwd(), "data", "ipeds_clean.json");
+    const raw = await readFile(jsonPath, "utf-8");
+    const data = JSON.parse(raw) as CsvRow[];
 
     const totalRecords = data.length;
     const institutions = new Set<string>();

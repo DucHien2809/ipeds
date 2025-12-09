@@ -1,7 +1,6 @@
 // src/app/api/_csv.ts
 import { readFile } from "fs/promises";
 import path from "path";
-import Papa from "papaparse";
 import { loadNcesLookup } from "./_ncesLookup";
 type InstitutionIndexRow = {
   unitid: number;
@@ -200,51 +199,31 @@ export async function loadData(): Promise<DataStore> {
   if (CACHE) return CACHE;
 
   CACHE = (async () => {
-    const baseFile = path.join(process.cwd(), "data", "ipeds_clean.csv");
+    // Load base data from JSON (faster than CSV parsing)
+    const baseFile = path.join(process.cwd(), "data", "ipeds_clean.json");
     const raw = await readFile(baseFile, "utf8");
+    const rows0 = JSON.parse(raw) as CsvRow[];
 
-    // Parse CSV (base)
-    const parsed = Papa.parse<CsvRow>(raw, {
-      header: true,
-      skipEmptyLines: true,
-      dynamicTyping: false,
-    });
+    if (!rows0.length) throw new Error("JSON data is empty.");
 
-    if (parsed.errors?.length) {
-      throw new Error(`CSV parse error: ${parsed.errors[0].message}`);
-    }
-
-    const rows0 = parsed.data;
-    if (!rows0.length) throw new Error("CSV is empty or headers not found.");
-
-    // Optionally merge predicted data (years 2024-2025) from ipeds_predicted_ultimate.csv
+    // Optionally merge predicted data (years 2024-2025) from JSON
     const predictedFile = path.join(
       process.cwd(),
       "data",
-      "ipeds_predicted_ultimate.csv",
+      "ipeds_predicted_ultimate.json",
     );
     let predictedRows: CsvRow[] = [];
     try {
       const predRaw = await readFile(predictedFile, "utf8");
-      const predParsed = Papa.parse<CsvRow>(predRaw, {
-        header: true,
-        skipEmptyLines: true,
-        dynamicTyping: false,
-      });
-      if (predParsed.errors?.length) {
-        console.warn(
-          "CSV parse warning for ipeds_predicted_ultimate.csv:",
-          predParsed.errors[0].message,
-        );
-      }
+      const predData = JSON.parse(predRaw) as CsvRow[];
       // Keep only 2024-2025; drop 2026+
-      predictedRows = predParsed.data.filter((r) => {
+      predictedRows = predData.filter((r) => {
         const y = toNumberOrNull((r as any)["year"]);
         return y != null && y >= 2024 && y <= 2025;
       });
     } catch (err) {
       // If file missing or unreadable, continue with base data only
-      console.warn("Predicted CSV not loaded:", err);
+      console.warn("Predicted JSON not loaded:", err);
     }
 
     // Merge base + predicted
@@ -625,11 +604,10 @@ export async function getAllCountryCodes(): Promise<string[]> {
   if (COUNTRY_CODES_CACHE) return COUNTRY_CODES_CACHE;
 
   COUNTRY_CODES_CACHE = (async () => {
-    const csvPath = path.join(process.cwd(), "data", "ipeds_predicted_ultimate.csv");
-    const raw = await readFile(csvPath, "utf8");
-    const parsed = Papa.parse(raw, { header: true, skipEmptyLines: true });
+    const jsonPath = path.join(process.cwd(), "data", "ipeds_predicted_ultimate.json");
+    const raw = await readFile(jsonPath, "utf8");
+    const rows = JSON.parse(raw) as any[];
     const set = new Set<string>();
-    const rows = parsed.data as any[];
     rows.forEach((row) => {
       const c = row["country_code"];
       if (!c) return;
@@ -646,11 +624,10 @@ export async function getAllTypes(): Promise<string[]> {
   if (TYPES_CACHE) return TYPES_CACHE;
 
   TYPES_CACHE = (async () => {
-    const csvPath = path.join(process.cwd(), "data", "ipeds_predicted_ultimate.csv");
-    const raw = await readFile(csvPath, "utf8");
-    const parsed = Papa.parse(raw, { header: true, skipEmptyLines: true });
+    const jsonPath = path.join(process.cwd(), "data", "ipeds_predicted_ultimate.json");
+    const raw = await readFile(jsonPath, "utf8");
+    const rows = JSON.parse(raw) as any[];
     const set = new Set<string>();
-    const rows = parsed.data as any[];
     rows.forEach((row) => {
       const t = row["type"];
       if (!t) return;

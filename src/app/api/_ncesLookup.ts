@@ -1,7 +1,6 @@
 // src/app/api/_ncesLookup.ts
 import { readFile } from "fs/promises";
 import path from "path";
-import Papa from "papaparse";
 
 export type NcesLookupRow = {
   instName: string;
@@ -90,27 +89,17 @@ export async function loadNcesLookup(): Promise<NcesStore> {
   if (NCES_CACHE) return NCES_CACHE;
 
   NCES_CACHE = (async () => {
-    const file = path.join(process.cwd(), "data", "HD2023_filtered.csv"); // adjust filename
+    // Load from JSON (faster than CSV parsing)
+    const file = path.join(process.cwd(), "data", "HD2023_filtered.json");
     const raw = await readFile(file, "utf8");
-
-    const parsed = Papa.parse<any>(raw, {
-      header: true,
-      skipEmptyLines: true,
-      dynamicTyping: false,
-    });
-
-    if (parsed.errors?.length) {
-      throw new Error(
-        `NCES CSV parse error: ${parsed.errors[0].message}`,
-      );
-    }
+    const data = JSON.parse(raw) as any[];
 
     const byName = new Map<string, NcesLookupRow>();
 
-    for (const r of parsed.data) {
+    for (const r of data) {
       if (!r) continue;
 
-      // adjust column names to your NCES CSV
+      // adjust column names to your NCES data
       const inst = (r.INSTNM ?? r.institution ?? "").toString().trim();
       if (!inst) continue;
 

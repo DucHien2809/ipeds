@@ -59,6 +59,65 @@ const hasData = (input: (number | null | undefined)[] | Record<string, { series:
 
   return allValues.some((v) => v != null && v !== 0);
 };
+
+/**
+ * Check if there's actual historical data (not just predicted data)
+ * Returns true only if there's data for years <= ACTUAL_MAX_YEAR (2023)
+ */
+const hasActualData = (
+  data: (number | null | undefined)[] | null | undefined,
+  years: number[],
+  actualMaxYear: number = 2023
+): boolean => {
+  if (!data || !years.length || data.length !== years.length) return false;
+  
+  for (let i = 0; i < years.length; i++) {
+    const year = years[i];
+    const value = data[i];
+    // Check if this year is actual (not predicted) and has valid data
+    if (year <= actualMaxYear && value != null && value !== 0) {
+      return true;
+    }
+  }
+  
+  return false;
+};
+
+/**
+ * Check if there's actual historical data in a yearly data object (for pie/bar charts)
+ * Supports both pie chart format (series: number[]) and bar chart format (series: {name, data}[])
+ */
+const hasActualDataByYear = (
+  dataByYear: Record<string, any> | null | undefined,
+  actualMaxYear: number = 2023
+): boolean => {
+  if (!dataByYear) return false;
+  
+  for (const yearStr of Object.keys(dataByYear)) {
+    const year = parseInt(yearStr, 10);
+    if (year <= actualMaxYear) {
+      const entry = dataByYear[yearStr];
+      if (!entry) continue;
+      
+      // Handle pie chart format: { series: number[], categories: string[] }
+      if (Array.isArray(entry.series) && typeof entry.series[0] === 'number') {
+        if (entry.series.some((v: number | null) => v != null && v !== 0)) {
+          return true;
+        }
+      }
+      // Handle bar chart format: { series: { name: string, data: number[] }[], categories: string[] }
+      else if (Array.isArray(entry.series) && entry.series[0]?.data) {
+        for (const s of entry.series) {
+          if (s.data?.some((v: number | null) => v != null && v !== 0)) {
+            return true;
+          }
+        }
+      }
+    }
+  }
+  
+  return false;
+};
 function computeKpi(
   years: number[],
   arr: (number | null)[] | null | undefined,
@@ -767,7 +826,7 @@ export default function InstitutionPage() {
             <ChartLayout leftWidth={0.6} baseHeight={360} gapRem={1}>
               <ChartLayout.Panel side="left" heightRatio={0.8}>
                 {(height) =>
-                  years.length && hasData(tuitionData) ? (
+                  years.length && hasActualData(tuitionData, years) ? (
                     <ApexChart
                       type="area"
                       title="Tuition & Fees Over Time"
@@ -831,7 +890,7 @@ export default function InstitutionPage() {
 
               <ChartLayout.Panel side="right" heightRatio={0.5}>
                 {(height) =>
-                  years.length && hasData(enrollData) ? (
+                  years.length && hasActualData(enrollData, years) ? (
                     <ApexChart
                       type="area"
                       title="Total Enrollment Over Time"
@@ -862,7 +921,7 @@ export default function InstitutionPage() {
 
               <ChartLayout.Panel side="right" heightRatio={0.5}>
                 {(height) =>
-                  years.length && hasData(gradData) ? (
+                  years.length && hasActualData(gradData, years) ? (
                     <ApexChart
                       type="area"
                       title="Graduation Rate Over Time"
@@ -891,7 +950,7 @@ export default function InstitutionPage() {
 
               <ChartLayout.Panel side="right" heightRatio={0.7}>
                 {(height) =>
-                  years.length && hasData(sat_math_25th || sat_rw_25th) ? (
+                  years.length && (hasActualData(sat_math_25th, years) || hasActualData(sat_rw_25th, years)) ? (
                     <ApexChart
                       type="area"
                       title="SAT Composition"
@@ -938,7 +997,7 @@ export default function InstitutionPage() {
 
               <ChartLayout.Panel side="right" heightRatio={0.7}>
                 {(height) =>
-                  years.length && hasData(act_comp_25th || act_eng_25th) ? (
+                  years.length && (hasActualData(act_comp_25th, years) || hasActualData(act_eng_25th, years)) ? (
                     <ApexChart
                       type="area"
                       title="ACT Composition"
@@ -986,8 +1045,7 @@ export default function InstitutionPage() {
               <ChartLayout.Panel side="left" heightRatio={0.8}>
                 {(height) =>
                   years.length &&
-                  hasData(femaleData) &&
-                  hasData(maleData) ? (
+                  hasActualData(femaleData, years) ? (
                     <ApexChart
                       type="area"
                       title="Gender Composition Over Time"
@@ -1018,9 +1076,7 @@ export default function InstitutionPage() {
 
               <ChartLayout.Panel side="left" heightRatio={1}>
                 {(height) =>
-                  hasData(totalApplicants) &&
-                  hasData(admittedCount) &&
-                  hasData(enrolledCount) ? (
+                  hasActualData(totalApplicants, years) ? (
                     <ApexChart
                       type="bar"
                       title="Admissions Data"
@@ -1058,7 +1114,7 @@ export default function InstitutionPage() {
 
               <ChartLayout.Panel side="right" heightRatio={0.8}>
                 {(height) =>
-                  hasData(degreePieDataByYear) && degreePieYearOptions.length ? (
+                  hasActualDataByYear(degreePieDataByYear) && degreePieYearOptions.length ? (
                     <ApexChart
                       type="pie"
                       title="Degree Majors Composition"
@@ -1080,8 +1136,7 @@ export default function InstitutionPage() {
               <ChartLayout.Panel side="left" heightRatio={0.9}>
                 {(height) =>
                   years.length &&
-                  fteDivergingYearOptions.length &&
-                  Object.keys(fteDivergingDataByYear).length ? (
+                  hasActualDataByYear(fteDivergingDataByYear) ? (
                     <ApexChart
                       type="bar"
                       title="Core Revenues vs Expenses per FTE"
@@ -1112,7 +1167,7 @@ export default function InstitutionPage() {
 
               <ChartLayout.Panel side="right" heightRatio={0.5}>
                 {(height) =>
-                  hasData(library_item) && degreePieYearOptions.length ? (
+                  hasActualDataByYear(library_item) ? (
                     <ApexChart
                       type="pie"
                       title="Library Item Composition"
