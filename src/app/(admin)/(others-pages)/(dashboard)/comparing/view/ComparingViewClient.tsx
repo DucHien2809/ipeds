@@ -631,7 +631,6 @@ export default function ComparingViewClient() {
                   dashArray={tuitionSplit.dashArray}
                   customLegendItems={tuitionSplit.legendItems}
                   customLegendColors={tuitionSplit.legendColors}
-                  connectNullData
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -659,7 +658,6 @@ export default function ComparingViewClient() {
                   dashArray={enrollSplit.dashArray}
                   customLegendItems={enrollSplit.legendItems}
                   customLegendColors={enrollSplit.legendColors}
-                  connectNullData
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return new Intl.NumberFormat("en-US", {
@@ -688,7 +686,6 @@ export default function ComparingViewClient() {
                   dashArray={gradSplit.dashArray}
                   customLegendItems={gradSplit.legendItems}
                   customLegendColors={gradSplit.legendColors}
-                  connectNullData
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return `${(val * 100).toFixed(1)}%`;
@@ -794,7 +791,6 @@ export default function ComparingViewClient() {
                   dashArray={femaleSplit.dashArray}
                   customLegendItems={femaleSplit.legendItems}
                   customLegendColors={femaleSplit.legendColors}
-                  connectNullData
                   yFormatter={(val: number) => {
                     if (val == null || Number.isNaN(val)) return "";
                     return `${(val * 100).toFixed(0)}%`;

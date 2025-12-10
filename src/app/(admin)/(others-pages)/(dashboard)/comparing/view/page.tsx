@@ -1,15 +1,20 @@
 // src/app/(...)/comparing/view/page.tsx
-import { Suspense } from "react";
-import ComparingViewClient from "./ComparingViewClient";
+"use client";
 
-export default function ComparingViewPage() {
-  return (
-    <Suspense fallback={
+import dynamic from "next/dynamic";
+
+const ComparingViewClient = dynamic(
+  () => import("./ComparingViewClient"),
+  {
+    ssr: false,
+    loading: () => (
       <div className="p-6 text-sm text-gray-500">
         Loading comparison data…
       </div>
-    }>
-      <ComparingViewClient />
-    </Suspense>
-  );
+    ),
+  }
+);
+
+export default function ComparingViewPage() {
+  return <ComparingViewClient />;
 }
