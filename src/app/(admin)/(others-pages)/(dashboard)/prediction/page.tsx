@@ -258,7 +258,8 @@ function CircularGauge({ value, size = 160 }: { value: number; size?: number }) 
 // ─────────────────────────────────────────────────────────────
 export default function PredictionPage() {
   const [formData, setFormData] = useState<PredictionFormData>(DEFAULT_FORM_DATA);
-  const [selectedModel, setSelectedModel] = useState<string>("random_forest");
+  const [isAutoMode, setIsAutoMode] = useState<boolean>(true);
+  const [selectedModel, setSelectedModel] = useState<string>("stacking_regressor");
   const [prediction, setPrediction] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -270,6 +271,13 @@ export default function PredictionPage() {
     () => MODELS.find((m) => m.id === selectedModel)?.name || selectedModel,
     [selectedModel]
   );
+
+  // Khi auto mode thay đổi, tự động set model thành stacking_regressor
+  useEffect(() => {
+    if (isAutoMode) {
+      setSelectedModel("stacking_regressor");
+    }
+  }, [isAutoMode]);
 
   useEffect(() => {
     const loadOptions = async () => {
@@ -408,29 +416,59 @@ export default function PredictionPage() {
       <div className="max-w-5xl mx-auto px-6 pb-12 space-y-8">
         {/* Model Selection */}
         <section className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-5">
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-            Select ML Model
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {MODELS.map((model) => (
+          <div className="flex items-center justify-between mb-3">
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+              Select ML Model
+            </label>
+            {/* Auto Mode Toggle */}
+            <div className="flex items-center gap-3">
+              <span className={`text-sm ${isAutoMode ? 'text-blue-600 dark:text-blue-400 font-medium' : 'text-gray-500 dark:text-gray-400'}`}>
+                Auto
+              </span>
               <button
-                key={model.id}
                 type="button"
-                onClick={() => setSelectedModel(model.id)}
+                onClick={() => setIsAutoMode(!isAutoMode)}
                 suppressHydrationWarning
                 className={`
-                  px-4 py-2 rounded-lg text-sm font-medium transition-all
-                  ${selectedModel === model.id
-                    ? "bg-blue-600 text-white shadow-md"
-                    : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                  relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2
+                  ${isAutoMode 
+                    ? 'bg-blue-600' 
+                    : 'bg-gray-300 dark:bg-gray-600'
                   }
                 `}
+                aria-label="Toggle auto mode"
               >
-                {model.name}
+                <span
+                  className={`
+                    inline-block h-4 w-4 transform rounded-full bg-white transition-transform
+                    ${isAutoMode ? 'translate-x-6' : 'translate-x-1'}
+                  `}
+                />
               </button>
-            ))}
-        </div>
-      </section>
+            </div>
+          </div>
+          {!isAutoMode && (
+            <div className="flex flex-wrap gap-2">
+              {MODELS.map((model) => (
+                <button
+                  key={model.id}
+                  type="button"
+                  onClick={() => setSelectedModel(model.id)}
+                  suppressHydrationWarning
+                  className={`
+                    px-4 py-2 rounded-lg text-sm font-medium transition-all
+                    ${selectedModel === model.id
+                      ? "bg-blue-600 text-white shadow-md"
+                      : "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                    }
+                  `}
+                >
+                  {model.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
 
         {/* Input Sections */}
         <section className="space-y-3">
@@ -611,9 +649,11 @@ export default function PredictionPage() {
                   <h3 className="text-xl font-bold text-emerald-900 dark:text-emerald-300 mb-2">
                   Prediction Result
                 </h3>
-                  <p className="text-sm text-emerald-700 dark:text-emerald-400 mb-2">
-                    Model: <span className="font-medium">{selectedModelName}</span>
-                  </p>
+                  {!isAutoMode && (
+                    <p className="text-sm text-emerald-700 dark:text-emerald-400 mb-2">
+                      Model: <span className="font-medium">{selectedModelName}</span>
+                    </p>
+                  )}
                   <p className="text-sm text-emerald-600 dark:text-emerald-400">
                     Based on the provided institution characteristics.
                   </p>
