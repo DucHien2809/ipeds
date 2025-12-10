@@ -511,15 +511,26 @@ export function getInstitutionFeature(header: InstitutionHeader) {
   }
 
   const latestRow = row_copy[row_copy.length - 1];
+  const latestActualRow =
+    [...row_copy]
+      .reverse()
+      .find((r) => {
+        const y = toNumberOrNull((r as any)["year"]);
+        return y != null && y <= 2023;
+      }) ?? null;
+
+  // Prefer the latest actual (<=2023) row for research metrics so that
+  // missing/placeholder values in predicted rows don't wipe out real data.
+  const researchRow = latestActualRow ?? latestRow ?? null;
 
   const getNum = (key: string): number | null => {
-    if (!latestRow || !(key in latestRow)) return null;
-    return toNumberOrNull((latestRow as any)[key]);
+    if (!researchRow || !(key in researchRow)) return null;
+    return toNumberOrNull((researchRow as any)[key]);
   };
 
   const getStr = (key: string): string | null => {
-    if (!latestRow || !(key in latestRow)) return null;
-    const raw = (latestRow as any)[key];
+    if (!researchRow || !(key in researchRow)) return null;
+    const raw = (researchRow as any)[key];
     if (raw == null) return null;
     let s = String(raw).trim();
     if (!s) return null;
