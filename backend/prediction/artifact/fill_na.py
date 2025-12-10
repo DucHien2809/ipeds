@@ -9,7 +9,7 @@ def fill_missing_values(df):
     # --- XỬ LÝ CỘT SỐ ---
     for col in numeric_cols:
         if df[col].isnull().sum() > 0:
-            df[col] = 0.0
+            df[col] = df[col].fillna(0.0)
 
     # --- XỬ LÝ CỘT CHỮ ---
     for col in categorical_cols:

@@ -2,6 +2,7 @@ import os
 import joblib
 import numpy as np
 import pandas as pd
+from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -57,10 +58,14 @@ def predict(request: PredictionRequest):
         print(final_data.head())
 
 
-        # Load mô hình tương ứng
-        model_path = f'models/prediction/{model_name}.pkl'
-        if not os.path.exists(model_path):
-            raise HTTPException(status_code=404, detail=f"Model '{model_name}' not found.") 
+        # Load mô hình tương ứng - sử dụng absolute path
+        # Get the directory where this file is located
+        current_file = Path(__file__)
+        backend_dir = current_file.parent
+        model_path = backend_dir / "models" / "prediction" / f"{model_name}.pkl"
+        
+        if not model_path.exists():
+            raise HTTPException(status_code=404, detail=f"Model '{model_name}' not found at {model_path}.") 
         
         model = joblib.load(model_path)
         prediction = model.predict(final_data)
